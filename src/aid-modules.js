@@ -3,18 +3,18 @@
  * AID-Modules: Standard Module Registry & CSCP Server for AI Dungeon
  * ============================================================================
  *
- * Implements the AI Dungeon Module Specification (AMS v1.1.0) &
- * Cross-Slot Coordination Protocol (CSCP v1.1.0):
+ * Implements the AI Dungeon Module Specification (AMS v1.2.0) &
+ * Cross-Slot Coordination Protocol (CSCP v1.2.0):
  * - Standardized registration, discovery, and SemVer dependency checking.
  * - Cross-VM / Cross-Slot coordination via zero-width storyCard steganography.
  * - Exports the minified CSCP Client DLL into storyCards using 16 invisible
  *   Unicode Variation Selectors (\uFE00..\uFE0F) for downstream slot loaders.
- * - Supports "dedicated" mode (Dedicated "Configure \nSystem Modules" dashboard card)
+ * - Supports "dedicated" mode (Dedicated "System Modules [ON]" SysConfig card)
  *   and configurable "shared" mode (shares/piggybacks on existing config cards).
  * - Seamless unification of Multi-Slot Waterfalls and All-in-One Monoliths.
  * - 100% domain-agnostic: zero hardcoded knowledge of external gameplay modules.
  *
- * @version 1.1.0
+ * @version 1.2.0
  * @author Randy Viosca (@Random_Variable on AI Dungeon)
  * @license MIT
  */
@@ -29,7 +29,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function(cscpInstance) {
     "use strict";
 
-    const VERSION = "1.1.0";
+    const VERSION = "1.2.0";
     const GIT_HASH = "dev";
     const BUILD_TIME = "dev";
 
@@ -53,6 +53,14 @@
         if (typeof state !== "undefined" && state && typeof state === "object" && !Array.isArray(state)) return state;
         if (typeof globalThis !== "undefined" && globalThis.state && typeof globalThis.state === "object" && !Array.isArray(globalThis.state)) return globalThis.state;
         return null;
+    }
+
+    function canonicalKey(raw) {
+        return String(raw || "")
+            .trim()
+            .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+            .replace(/[\s_]+/g, "-")
+            .toLowerCase();
     }
 
     // ========================================================================
@@ -153,7 +161,7 @@
                 throw new Error("[AID-Modules] Module spec requires a string 'name'");
             }
 
-            const name = spec.name.toLowerCase().trim();
+            const name = canonicalKey(spec.name);
             const version = spec.version ? String(spec.version).trim() : "1.0.0";
             const buildType = spec.buildType ? String(spec.buildType).toLowerCase().trim() : "modular";
             const provides = Array.isArray(spec.provides) && spec.provides.length > 0
@@ -168,7 +176,7 @@
                 }
             }
 
-            const slotUid = spec.slotUid || this.cscp.getSlotUid();
+            const slotUid = spec.slotUid || (options.skipCSCP ? null : this.cscp.getSlotUid(name));
 
             const record = {
                 name,
@@ -183,6 +191,7 @@
                 repository: spec.repository ? String(spec.repository).trim() : null,
                 prefix: spec.prefix ? String(spec.prefix).trim() : null,
                 aliases: Array.isArray(spec.aliases) ? spec.aliases.map(String) : [],
+                configCards: Array.isArray(spec.configCards) ? spec.configCards.map(String) : [],
                 helpSummary: spec.helpSummary ? String(spec.helpSummary).trim() : null,
                 help: (typeof spec.help === "function" || typeof spec.help === "string") ? spec.help : null,
                 exports: spec.exports ?? spec.api ?? null,
@@ -237,7 +246,7 @@
             if (typeof globalThis !== "undefined" && globalThis.AID_MODULES) {
                 for (const [key, rawRec] of Object.entries(globalThis.AID_MODULES)) {
                     if (rawRec && typeof rawRec === "object") {
-                        const recKey = (rawRec.name || key).toLowerCase().trim();
+                        const recKey = canonicalKey(rawRec.name || key);
                         if (!this.modules.has(recKey)) {
                             this.register(rawRec, { skipCSCP: true });
                         }
@@ -249,13 +258,26 @@
             if (st && st._aid_modules && typeof st._aid_modules === "object") {
                 for (const [key, rawRec] of Object.entries(st._aid_modules)) {
                     if (rawRec && typeof rawRec === "object") {
-                        const recKey = (rawRec.name || key).toLowerCase().trim();
+                        const recKey = canonicalKey(rawRec.name || key);
                         if (!this.modules.has(recKey)) {
                             const spec = Object.assign({}, rawRec);
                             if (spec.diagText && !spec.diag) {
                                 spec.diag = () => spec.diagText;
                             }
                             this.register(spec, { skipCSCP: true });
+                        }
+                    }
+                }
+            }
+
+            if (phase && getStoryCards()) {
+                const selfMod = this.modules.get("aid-modules");
+                if (selfMod) {
+                    const selfRes = this.cscp.announce(selfMod, { phase });
+                    if (selfRes && selfRes.slotUid) {
+                        selfMod.slotUid = selfRes.slotUid;
+                        if (st && st._aid_modules && st._aid_modules["aid-modules"]) {
+                            st._aid_modules["aid-modules"].slotUid = selfRes.slotUid;
                         }
                     }
                 }
@@ -265,7 +287,7 @@
             if (packet && packet.modules && typeof packet.modules === "object") {
                 for (const [key, rawRec] of Object.entries(packet.modules)) {
                     if (rawRec && typeof rawRec === "object") {
-                        const recKey = (rawRec.name || key).toLowerCase().trim();
+                        const recKey = canonicalKey(rawRec.name || key);
                         if (!this.modules.has(recKey)) {
                             const spec = Object.assign({}, rawRec);
                             if (spec.diagText && !spec.diag) {
@@ -274,17 +296,47 @@
                             this.register(spec, { skipCSCP: true });
                         } else {
                             const existing = this.modules.get(recKey);
-                            if (rawRec.slotUid) existing.slotUid = rawRec.slotUid;
+                            if (rawRec.slotUid) {
+                                existing.slotUid = rawRec.slotUid;
+                                if (st && st._aid_modules && st._aid_modules[recKey]) {
+                                    st._aid_modules[recKey].slotUid = rawRec.slotUid;
+                                }
+                            }
                             if (rawRec.buildType) existing.buildType = rawRec.buildType;
                         }
                     }
                 }
             }
 
-            if (phase && getStoryCards()) {
-                const selfMod = this.modules.get("aid-modules");
-                if (selfMod) {
-                    this.cscp.announce(selfMod, { phase });
+            if ((phase === "context" || phase === "output") && packet && packet.modules) {
+                const mySlotUid = this.cscp.getSlotUid("aid-modules");
+                for (const [mKey, mod] of Array.from(this.modules.entries())) {
+                    if (mKey !== "aid-modules" && mod && (!mod.slotUid || mod.slotUid !== mySlotUid) && !packet.modules[mKey]) {
+                        this.modules.delete(mKey);
+                    }
+                }
+                if (typeof globalThis !== "undefined" && globalThis.AID_MODULES) {
+                    for (const [key, rawRec] of Object.entries(globalThis.AID_MODULES)) {
+                        if (rawRec && typeof rawRec === "object") {
+                            const recKey = canonicalKey(rawRec.name || key);
+                            if (recKey !== "aid-modules" && (!rawRec.slotUid || rawRec.slotUid !== mySlotUid) && !packet.modules[recKey]) {
+                                delete globalThis.AID_MODULES[key];
+                            }
+                        }
+                    }
+                }
+                if (st && st._aid_modules && typeof st._aid_modules === "object") {
+                    for (const [key, rawRec] of Object.entries(st._aid_modules)) {
+                        if (rawRec && typeof rawRec === "object") {
+                            const recKey = canonicalKey(rawRec.name || key);
+                            if (recKey !== "aid-modules" && (!rawRec.slotUid || rawRec.slotUid !== mySlotUid) && !packet.modules[recKey]) {
+                                delete st._aid_modules[key];
+                            }
+                        }
+                    }
+                }
+                if (typeof this.cscp.reconcileConfigCards === "function") {
+                    this.cscp.reconcileConfigCards(packet, getStoryCards());
                 }
             }
 
@@ -342,7 +394,7 @@
                 ].join("\n");
             }
             if (flags.version || sub === "version") {
-                return `📦 aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} [${BUILD_TIME}] (CSCP v${this.cscp.version}.0)`;
+                return `📦 aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} [${BUILD_TIME}] (CSCP v${this.cscp.protocolVersion || "1.2.0"})`;
             }
             if (flags["card-mode"]) {
                 const targetMode = String(flags["card-mode"]).toLowerCase().trim();
@@ -352,7 +404,7 @@
                 this.cscp.write(pkt, { createCard: pkt.mode === "dedicated" });
                 const desc = pkt.mode === "shared"
                     ? "shared (Piggyback Zero-Width Stamp on existing configuration card)"
-                    : "dedicated (Dedicated 'Configure System Modules' dashboard card)";
+                    : "dedicated (Dedicated 'System Modules [ON]' SysConfig card)";
                 return `📦 [AID-Modules CSCP]: Carrier mode switched to ${desc}.`;
             }
             return this.report({ verbose: Boolean(flags.verbose || flags.cscp) });
@@ -362,21 +414,48 @@
             this.sync(phase);
             const st = getState();
             if (phase === "input") {
-                if (st) delete st._aid_modules_cmd_out;
+                if (st) {
+                    delete st._aid_modules_cmd_out;
+                    delete st._aid_modules_rerender_cmd;
+                    delete st._aid_modules_saw_context;
+                }
+                if (typeof inText === "string") {
+                    const trimmedCmd = inText.trim().replace(/^>\s*(?:You\s+(?:say,?\s*["“]?)?)?/i, "").replace(/["”.!?\s]+$/, "");
+                    if (/^\/aid-modules?(?:\s|$)/i.test(trimmedCmd) && this.cscp && typeof this.cscp.claimCommand === "function") {
+                        this.cscp.claimCommand("/aid-modules", {
+                            slotUid: this.cscp.getSlotUid(),
+                            moduleName: "aid-modules"
+                        });
+                    }
+                }
                 const cmdOut = this.executeCommandString(inText);
                 if (cmdOut !== null) {
-                    if (st) st._aid_modules_cmd_out = cmdOut;
+                    if (st) {
+                        st._aid_modules_cmd_out = cmdOut;
+                        st._aid_modules_rerender_cmd = inText;
+                    }
                     return inText;
                 }
                 return inText;
             }
             if (phase === "context") {
+                if (st && st._aid_modules_rerender_cmd) {
+                    st._aid_modules_saw_context = true;
+                }
                 return [inText, inStop];
             }
             if (phase === "output") {
                 if (st && st._aid_modules_cmd_out) {
-                    const out = st._aid_modules_cmd_out;
+                    let out = st._aid_modules_cmd_out;
+                    const rerenderCmd = st._aid_modules_rerender_cmd;
+                    const sawContext = Boolean(st._aid_modules_saw_context);
                     delete st._aid_modules_cmd_out;
+                    delete st._aid_modules_rerender_cmd;
+                    delete st._aid_modules_saw_context;
+                    if (sawContext && rerenderCmd) {
+                        const refreshed = this.executeCommandString(rerenderCmd);
+                        if (refreshed !== null) out = refreshed;
+                    }
                     return `${out.trim()}\n`;
                 }
                 return inText;
@@ -397,7 +476,7 @@
         }
 
         unregister(name) {
-            const key = String(name || "").toLowerCase().trim();
+            const key = canonicalKey(name);
             const removed = this.modules.delete(key);
             if (typeof globalThis !== "undefined" && globalThis.AID_MODULES) {
                 delete globalThis.AID_MODULES[key];
@@ -417,7 +496,7 @@
 
         get(name) {
             this.sync();
-            const key = String(name || "").toLowerCase().trim();
+            const key = canonicalKey(name);
             return this.modules.get(key) || null;
         }
 
@@ -431,7 +510,7 @@
 
         require(name, range) {
             this.sync();
-            const key = String(name || "").toLowerCase().trim();
+            const key = canonicalKey(name);
             const rec = this.get(key);
             if (!rec) {
                 throw new Error(`[AID-Modules] Missing required module "${key}". Ensure it is added to your AI Dungeon RUN ORDER.`);
@@ -457,6 +536,22 @@
             const isVerbose = Boolean(options.verbose);
             const list = this.list();
             const packet = this.cscp.read();
+            const orderedUids = packet
+                ? ((Array.isArray(packet.lastOrder) && packet.lastOrder.length >= (packet.order || []).length)
+                    ? packet.lastOrder
+                    : (packet.order || []))
+                : [];
+            const allSlotUids = packet ? [...new Set([...orderedUids, ...Object.keys(packet.slots || {})])] : [];
+            if (allSlotUids.length > 0) {
+                list.sort((a, b) => {
+                    const ia = a.slotUid ? allSlotUids.indexOf(a.slotUid) : -1;
+                    const ib = b.slotUid ? allSlotUids.indexOf(b.slotUid) : -1;
+                    if (ia === -1 && ib === -1) return 0;
+                    if (ia === -1) return 1;
+                    if (ib === -1) return -1;
+                    return ia - ib;
+                });
+            }
 
             if (list.length === 0) {
                 return "📦 No AI Dungeon modules currently registered.";
@@ -485,12 +580,16 @@
                     const modeLabel = packet.mode === "shared"
                         ? "shared (Piggyback Zero-Width Stamp)"
                         : "dedicated (Dedicated System Modules Card)";
-                    const orderedUids = (Array.isArray(packet.lastOrder) && packet.lastOrder.length >= (packet.order || []).length)
-                        ? packet.lastOrder
-                        : (packet.order || []);
-                    const allSlotUids = [...new Set([...orderedUids, ...Object.keys(packet.slots || {})])];
                     lines.push("------------------------------------------------------------------");
-                    lines.push(`  🔗 CSCP Bus: v${packet.v}.0 | Carrier: ${modeLabel} | DLL Exported: ${Boolean(this.cscp._dllFrame) ? "Yes" : "No"}`);
+                    lines.push(`  🔗 CSCP Bus: v${this.cscp.protocolVersion || "1.2.0"} | Carrier: ${modeLabel} | DLL Exported: ${Boolean(this.cscp._dllFrame) ? "Yes" : "No"}`);
+                    const activeCmd = typeof this.cscp.getCommand === "function" ? this.cscp.getCommand() : null;
+                    const activeTask = typeof this.cscp.getTask === "function" ? this.cscp.getTask() : null;
+                    if (activeCmd || activeTask) {
+                        const parts = [];
+                        if (activeCmd) parts.push(`cmd=${activeCmd.cmd || "?"} (${activeCmd.moduleName || activeCmd.slotUid})`);
+                        if (activeTask) parts.push(`task=${activeTask.task || "?"} p${activeTask.priority ?? 10} (${activeTask.moduleName || activeTask.slotUid})`);
+                        lines.push(`  🔒 Turn Locks: ${parts.join(" | ")}`);
+                    }
                     lines.push(`  🌊 Slot Waterfall (${allSlotUids.length} slot${allSlotUids.length === 1 ? "" : "s"}):`);
                     allSlotUids.forEach((uid, idx) => {
                         const s = packet.slots && packet.slots[uid];
@@ -569,6 +668,7 @@
         repository: "https://github.com/viosca/aid-modules",
         prefix: "/aid-modules",
         aliases: ["/aid-module"],
+        configCards: ["System Modules"],
         helpSummary: "Display registered AI Dungeon modules and CSCP slot waterfall (/aid-modules -v)",
         exports: registry,
         diag: () => `aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} [${BUILD_TIME}]`

@@ -8,7 +8,7 @@
  * client DLL exported by AID-Modules (Slot 1), decodes it in O(N) bitwise
  * operations, and hydrates globalThis.AID_CSCP inside the current QuickJS VM.
  *
- * @version 1.1.0
+ * @version 1.2.0
  * @author Randy Viosca (@Random_Variable on AI Dungeon)
  * @license MIT
  */

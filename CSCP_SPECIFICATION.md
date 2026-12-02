@@ -1,6 +1,6 @@
-# Cross-Slot Coordination Protocol Specification (CSCP v1.1.0) 🌐
+# Cross-Slot Coordination Protocol Specification (CSCP v1.2.0) 🌐
 
-> **An open, lightweight standard for cross-VM slot discovery, 16-Variation-Selector StoryCard DLL hydration, capability negotiation, and zero-collision waterfall execution in AI Dungeon Adventure Mode.**
+> **An open, lightweight standard for cross-VM slot discovery, 16-Variation-Selector StoryCard DLL hydration, capability negotiation, turn arbitration, and zero-collision waterfall execution in AI Dungeon Adventure Mode.**
 
 ---
 
@@ -28,7 +28,7 @@ Without a structured coordination protocol, multi-slot adventures suffer from:
 - **Siloed Command Trees:** Downstream scripts cannot publish their slash commands into an upstream master `/help` router.
 - **Client Code Bloat:** Requiring every script author to bundle thousands of bytes of inter-slot networking boilerplate wastes script character limits.
 
-The **Cross-Slot Coordination Protocol (CSCP v1.1.0)** solves these challenges through a lightweight, zero-width steganographic data bus and dynamic StoryCard DLL hydration.
+The **Cross-Slot Coordination Protocol (CSCP v1.2.0)** solves these challenges through a lightweight, zero-width steganographic data bus and dynamic StoryCard DLL hydration.
 
 ---
 
@@ -212,6 +212,19 @@ This guarantees that:
 2. The user can mix and match specialized modular scripts with bundled monoliths seamlessly.
 3. If an upstream script is removed or dragged below, capabilities automatically re-bind to the remaining scripts on the very next turn.
 
+### 5.3 Turn Arbitration (CSCP v1.2)
+Independent non-colliding scripts (e.g. a lore card generator and a character mind simulator) still share a single turn's LLM prompt (`onModelContext`) and response (`onOutput`). CSCP v1.2 adds turn-scoped command and background-task arbitration:
+
+| API Method | Purpose |
+| :--- | :--- |
+| **`claimCommand(cmdName, opts?)`** | Marks the current turn as a slash-command turn owned by `slotUid` (`packet.cmd`). Keeps `cmd` fresh across `input` $\to$ `context` $\to$ `output` even as `history.length` increments by `+1` on the same `actionCount`. |
+| **`getCommand()` / `isForeignCommand(slotUid?)`** | Checks whether another slot claimed a slash command on the current turn so peer scripts yield `onModelContext` and `onOutput` cleanly. |
+| **`claimTask(taskName, opts?)`** | Requests exclusive turn-level LLM task ownership (`packet.task`, default `priority: 10`). Higher priority (e.g. active continuation or manual command at `priority: 20`) preempts spontaneous tasks (`10`), while equal or lower priority returns `{ granted: false, holder }`. |
+| **`getTask()` / `isForeignTask(slotUid?)`** | Checks whether another slot holds the turn's LLM task lock (`isForeignTask` returns `true` only for a different `slotUid`). |
+| **`clearTask(slotUid?)`** | Releases the caller's own active `packet.task` lock if held. |
+
+Stale `packet.cmd` and `packet.task` entries expire automatically whenever `actionCount` advances or a hook transitions out of forward `input -> context -> output` progression.
+
 ---
 
 ## 6. Real-Time Packet Schema (Wire Format)
@@ -286,14 +299,35 @@ interface CSCPPacket {
             diagText?: string;
         };
     };
+
+    /** Active turn-scoped slash-command ownership lock (CSCP v1.2) */
+    cmd?: {
+        t: string;
+        act: number;
+        h: number;
+        slotUid: string;
+        moduleName: string | null;
+        cmd: string;
+    };
+
+    /** Active turn-scoped LLM task lock with preemption priority (CSCP v1.2) */
+    task?: {
+        t: string;
+        act: number;
+        h: number;
+        slotUid: string;
+        moduleName: string | null;
+        task: string;
+        priority: number;
+    };
 }
 ```
 
 ---
 
-## 7. Master `/help` Aggregation & Ecosystem Discovery
+## 7. Namespaced Help & Ecosystem Discovery
 
-Upstream command routers (such as [`aid-getopt`](https://github.com/viosca/aid-getopt)) use CSCP to provide a unified player directory:
+To avoid squatting on bare `/help` (which frequently collides with third-party RPG scenarios), utility slots own only their namespaced help flags (e.g., `/aid-modules -h`, `/ec -h`, `/ie -h`). Host scripts or `/aid-modules -v` can still inspect the cross-slot catalog at any time via `packet.modules`:
 
 ```javascript
 // Reading the dynamic cross-slot directory:
@@ -307,18 +341,13 @@ if (packet && packet.modules) {
 }
 ```
 
-When a player enters `/help`, they see all active tools from all slots unified in a single menu:
+When a player inspects the cross-slot catalog (e.g. via `/aid-modules -v`), they see all active tools from all slots unified in a single listing without risking bare `/help` command collisions:
 
 ```text
-Commands:
-  /help        - Display adventure command directory
-
 Cross-Slot Commands (CSCP):
-  /aid-modules - Display registered modules and slot waterfall
-  /aid-getopt  - POSIX option parser & command router
-  /roll        - Polyhedral dice roller for tabletop checks
-  /ec          - Autonomous story cards and lore generation
-  /ie          - NPC mind simulation and internal dialogue
+  /aid-modules -h  - Display registered modules and slot waterfall
+  /ec -h           - Autonomous story cards and lore generation
+  /ie -h           - NPC mind simulation and internal dialogue
 ```
 
 ---
@@ -342,7 +371,7 @@ The following open-source repositories provide fully compliant reference impleme
 | Repository | Role | Prefix / Interface | Canonical URL |
 | :--- | :--- | :--- | :--- |
 | **`aid-modules`** | Core Registry & CSCP Server / DLL Host | `/aid-modules` | [github.com/viosca/aid-modules](https://github.com/viosca/aid-modules) |
-| **`aid-getopt`** | CLI Parser & Master `/help` Router | `/aid-getopt`, `/help` | [github.com/viosca/aid-getopt](https://github.com/viosca/aid-getopt) |
+| **`aid-getopt`** | Embedded CLI Parser & Dev Library (bundled in EC & IE; not a runtime slot) | `(library API)` | [github.com/viosca/aid-getopt](https://github.com/viosca/aid-getopt) |
 | **`Entity-Cards`** | Dynamic NER & Lore Indexing | `/ec`, `/ac` | [github.com/viosca/Entity-Cards](https://github.com/viosca/Entity-Cards) |
 | **`Inner-Entity`** | NPC Minds & Reactive State | `/ie` | [github.com/viosca/Inner-Entity](https://github.com/viosca/Inner-Entity) |
 

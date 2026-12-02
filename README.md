@@ -5,8 +5,8 @@
 [![Node.js CI](https://img.shields.io/badge/tests-100%25%20passing-brightgreen.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-success.svg)]()
-[![Specification: AMS v1.1.0](https://img.shields.io/badge/spec-AMS%20v1.1.0-purple.svg)](SPECIFICATION.md)
-[![Protocol: CSCP v1.1.0](https://img.shields.io/badge/protocol-CSCP%20v1.1.0-blue.svg)](CSCP_SPECIFICATION.md)
+[![Specification: AMS v1.2.0](https://img.shields.io/badge/spec-AMS%20v1.2.0-purple.svg)](SPECIFICATION.md)
+[![Protocol: CSCP v1.2.0](https://img.shields.io/badge/protocol-CSCP%20v1.2.0-blue.svg)](CSCP_SPECIFICATION.md)
 
 > Standard module registry, dependency checker, and zero-collision discovery contract for **AI Dungeon** scripts and interactive fiction.
 
@@ -24,7 +24,7 @@ AI Dungeon's **Script Management Run Order** allows creators and players to stac
 4. **No Lineage Traceability:** When players encountered bugs in multi-mod adventures, authors had no way to verify which script versions were active.
 5. **Namespace Collisions:** Different creators invented conflicting globals (`state.modules`, `globalThis.MODS`, `window.plugins`).
 
-**AID-Modules**, the [**AMS v1.1.0 Specification**](SPECIFICATION.md), and the [**CSCP v1.1.0 Specification**](CSCP_SPECIFICATION.md) provide a complete, zero-dependency, open standard to unite the ecosystem.
+**AID-Modules**, the [**AMS v1.2.0 Specification**](SPECIFICATION.md), and the [**CSCP v1.2.0 Specification**](CSCP_SPECIFICATION.md) provide a complete, zero-dependency, open standard to unite the ecosystem.
 
 ---
 
@@ -60,7 +60,15 @@ AID-Modules operates on a **dual-layer discovery pattern**:
 1. Open your scenario on [AI Dungeon](https://play.aidungeon.com/).
 2. In **Details ➔ Player presentation**, toggle **Mark as Script** to ON.
 3. In **Scripts ➔ Library**, copy and paste the contents of **[`library-aid-modules.js`](library-aid-modules.js)**.
-4. Place **AID-Modules** at the **TOP** of your scenario's **RUN ORDER**. Now all downstream scripts automatically share the registry!
+4. Add [`src/input.js`](src/input.js), [`src/context.js`](src/context.js), and [`src/output.js`](src/output.js) to your **Input**, **Context**, and **Output** script tabs.
+5. Place **AID-Modules** in **Slot 1** (the very **TOP**) of your scenario's **RUN ORDER**. Downstream scripts automatically discover and coordinate with it!
+
+#### Recommended Multi-Slot Stack (No `AID-Getopt` Slot Needed)
+* **Slot 1:** `AID-Modules` (`v1.2.0`) — CSCP v1.2 bus, Turn Arbitration, & `[Disabled]` badge reconciler
+* **Slots 2 & 3 (either order):** `Entity Cards` (`v3.0.0`) + `Inner Entity (Minds)` (`v3.0.0`)
+
+> [!NOTE]
+> **`AID-Getopt` is no longer loaded as a Script Manager slot.** Both `Entity Cards` and `Inner Entity` bundle `aid-getopt` `v1.2.0` (`ungetopt`) internally, and `AID-Modules` handles `/aid-modules` natively. `AID-Getopt` remains available strictly as a developer library for creators writing custom slash commands.
 
 ### Method 2: Self-Bootstrapping (Bundled in Your Script)
 If you are publishing a standalone script (like a dice roller or card engine) and want to be compliant without requiring users to install an extra script:
@@ -88,23 +96,23 @@ if (typeof globalThis.AID?.register === "function") {
 ## 📖 API Reference
 
 ### `AID.register(moduleSpec)`
-Registers a module following the [AMS v1.0.0 Specification](SPECIFICATION.md). If a newer version is already registered, older registrations are safely ignored.
+Registers a module following the [AMS v1.2.0 Specification](SPECIFICATION.md). If a newer version is already registered, older registrations are safely ignored.
 ```javascript
 AID.register({
     name: "aid-getopt",
-    version: "1.0.0",
-    gitHash: "c9a8981",
+    version: "1.2.0",
+    gitHash: "1f4e6c1",
     author: "Randy Viosca",
-    description: "POSIX/GNU CLI flag parser & slash command router",
+    description: "POSIX/GNU CLI flag parser (bundled library)",
     exports: AIDGetopt,
-    diag: () => `AID-Getopt v1.0.0 (c9a8981)`
+    diag: () => `AID-Getopt v1.2.0 (1f4e6c1)`
 });
 ```
 
 ### `AID.has(name, [semverRange])`
 Checks if a module is registered, with optional SemVer matching (`>=1.0.0`, `^1.0.0`, `~1.0.0`).
 ```javascript
-if (AID.has("aid-getopt", ">=1.0.0")) {
+if (AID.has("aid-getopt", ">=1.2.0")) {
     console.log("AID-Getopt is available!");
 }
 ```
@@ -112,7 +120,7 @@ if (AID.has("aid-getopt", ">=1.0.0")) {
 ### `AID.require(name, [semverRange])`
 Returns the module's public `exports`. Throws a descriptive, user-friendly error if missing or if the version does not satisfy the range.
 ```javascript
-const getopt = AID.require("aid-getopt", "^1.0.0");
+const getopt = AID.require("aid-getopt", "^1.2.0");
 ```
 
 ### `AID.get(name)`
@@ -131,12 +139,12 @@ console.log(AID.report({ verbose: true }));
 ==================================================================
   📦 Active AI Dungeon Modules (3 loaded)
 ==================================================================
-• aid-modules v1.0.0 (6e6966c) [2026-11-06 20:17 UTC]
-  Standard module registry and introspection contract for AI Dungeon
-• aid-getopt v1.0.0 (f951404) [2026-11-06 20:17 UTC]
-  POSIX/GNU CLI flag parser & slash command router
-• entity-cards v2.8.0 (dc6f6ae) [2026-11-06 05:05 UTC]
+• aid-modules v1.2.0
+  Standard module registry and CSCP coordinator for AI Dungeon
+• entity-cards v3.0.0
   Named Entity Recognition Story Cards for characters & lore
+• inner-entity v3.0.0
+  Autonomous character minds and reflections [minds]
 ==================================================================
 ```
 
@@ -147,8 +155,8 @@ Automatically binds a collision-proof `/aid-modules` (alias `/aid-module`) slash
 
 ## 📜 Specifications
 
-- **[AI Dungeon Module Specification (AMS v1.1.0)](SPECIFICATION.md):** Module records, SemVer dependency checking, the 3 Golden Rules of zero-collision scripting, and intra-VM registries.
-- **[Cross-Slot Coordination Protocol Specification (CSCP v1.1.0)](CSCP_SPECIFICATION.md):** Inter-VM steganographic data bus, 16-Variation-Selector StoryCard DLL hydration, capability negotiation, and multi-script waterfall coordination.
+- **[AI Dungeon Module Specification (AMS v1.2.0)](SPECIFICATION.md):** Module records, SemVer dependency checking, the 3 Golden Rules of zero-collision scripting, and intra-VM registries.
+- **[Cross-Slot Coordination Protocol Specification (CSCP v1.2.0)](CSCP_SPECIFICATION.md):** Inter-VM steganographic data bus, 16-Variation-Selector StoryCard DLL hydration, capability negotiation, turn arbitration, and multi-script waterfall coordination.
 
 ---
 

@@ -8,7 +8,7 @@
  * DLL export/import, and zero-width storyCard steganography in AI Dungeon's
  * isolated QuickJS multi-script environment.
  *
- * @version 1.1.0
+ * @version 1.2.0
  * @author Randy Viosca (@Random_Variable on AI Dungeon)
  * @license MIT
  */
@@ -22,6 +22,7 @@
     "use strict";
 
     const CSCP_VERSION = 1;
+    const CSCP_PROTOCOL_VERSION = "1.2.0";
     const GIT_HASH = "dev";
     const BUILD_TIME = "dev";
 
@@ -30,8 +31,64 @@
     const DLL_START = "\u200D\uFE00\u200D";
     const DLL_END = "\u200D\uFE0F\u200D";
     const HANDSHAKE_TOKEN = "\u200D\u200B\u200C\u200B\u200D";
-    const DEDICATED_CARD_TITLE = "Configure \nSystem Modules";
+    const DEDICATED_BASE_TITLE = "System Modules";
+    const DEDICATED_CARD_TITLE = "System Modules [ON]";
+    const SYS_CONFIG_TYPE = "SysConfig";
     const DEFAULT_CARD_KEYS = "github.com/viosca/aid-modules";
+
+    function stripStatusBadge(t) {
+        return String(t || "")
+            .replace(/\s*\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\]\s*$/i, "")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function isDedicatedSysCard(c) {
+        if (!c || typeof c !== "object") return false;
+        const base = stripStatusBadge(c.title);
+        if (c.type === SYS_CONFIG_TYPE && base.toLowerCase() === "system modules") return true;
+        if (/^Configure\s+System\s+Modules$/i.test(base)) return true;
+        if (typeof c.keys === "string" && strip(c.keys).trim() === DEFAULT_CARD_KEYS) return true;
+        return false;
+    }
+
+    function removeCardAt(cards, idx) {
+        const removeCardFn = (typeof removeStoryCard === "function")
+            ? removeStoryCard
+            : (typeof globalThis !== "undefined" && typeof globalThis.removeStoryCard === "function" ? globalThis.removeStoryCard : null);
+        if (removeCardFn) {
+            removeCardFn(idx);
+        } else {
+            cards.splice(idx, 1);
+        }
+    }
+
+    function reconcileConfigCards(packet, cards) {
+        if (!packet || !packet.cardRegistry || !Array.isArray(cards)) return;
+        for (const [rawBase, ownerMod] of Object.entries(packet.cardRegistry)) {
+            const base = stripStatusBadge(rawBase);
+            const ownerLower = String(ownerMod || "").toLowerCase().trim();
+            if (!base || !ownerLower) continue;
+            const isAlive = Boolean(
+                (packet.modules && packet.modules[ownerLower]) ||
+                (packet.slots && Object.values(packet.slots).some(s => s && Array.isArray(s.modules) && s.modules.includes(ownerLower)))
+            );
+            if (!isAlive) {
+                const targetLower = base.toLowerCase();
+                for (const c of cards) {
+                    if (!c || typeof c !== "object" || typeof c.title !== "string") continue;
+                    const isSys = c.type === SYS_CONFIG_TYPE || /^Configure\s+/i.test(c.title);
+                    if (!isSys) continue;
+                    const cardBase = stripStatusBadge(c.title).replace(/^Configure\s+/i, "").trim().toLowerCase();
+                    if (cardBase === targetLower) {
+                        const disabledTitle = `${base} [Disabled]`;
+                        if (c.title !== disabledTitle) c.title = disabledTitle;
+                        if (c.type !== SYS_CONFIG_TYPE) c.type = SYS_CONFIG_TYPE;
+                    }
+                }
+            }
+        }
+    }
 
     const DEDICATED_ALIASES = ["dedicated", "dashboard", "visible", "true", "t", "yes", "y", "1", "on", "d"];
     const SHARED_ALIASES = ["shared", "piggyback", "stealth", "headless", "false", "f", "no", "n", "0", "off", "s"];
@@ -193,7 +250,7 @@
         return null;
     }
 
-    function getTurnKey() {
+    function getTurnParts() {
         const inf = (typeof info !== "undefined" && info && typeof info === "object")
             ? info
             : (typeof globalThis !== "undefined" && globalThis.info && typeof globalThis.info === "object" ? globalThis.info : null);
@@ -202,12 +259,42 @@
             : (typeof globalThis !== "undefined" && Array.isArray(globalThis.history) ? globalThis.history : null);
         const act = inf && typeof inf.actionCount === "number" ? inf.actionCount : 0;
         const hLen = hist ? hist.length : 0;
+        return [act, hLen];
+    }
+
+    function getTurnKey() {
+        const [act, hLen] = getTurnParts();
         return `${act}:${hLen}`;
+    }
+
+    function isLockFresh(lock) {
+        if (!lock || typeof lock !== "object") return false;
+        const [act, hLen] = getTurnParts();
+        if (lock.t === `${act}:${hLen}`) return true;
+        if (typeof lock.act === "number" && typeof lock.h === "number") {
+            return lock.act === act && (hLen === lock.h || hLen === lock.h + 1);
+        }
+        return false;
+    }
+
+    function isSameOwner(lock, slotUid, moduleName, packet) {
+        if (!lock || typeof lock !== "object") return false;
+        if (slotUid && lock.slotUid === slotUid) return true;
+        if (moduleName && lock.moduleName) {
+            const m = String(moduleName).toLowerCase().trim();
+            if (String(lock.moduleName).toLowerCase().trim() === m) {
+                const cols = packet && Array.isArray(packet.collisions) ? packet.collisions : [];
+                const colliding = cols.some(c => c && (c.primaryModule === m || c.yieldedModule === m));
+                if (!colliding) return true;
+            }
+        }
+        return false;
     }
 
     class CSCPBus {
         constructor() {
             this.version = CSCP_VERSION;
+            this.protocolVersion = CSCP_PROTOCOL_VERSION;
             this.gitHash = GIT_HASH;
             this.buildTime = BUILD_TIME;
             this.STAMP_START = STAMP_START;
@@ -217,6 +304,7 @@
             this.HANDSHAKE_TOKEN = HANDSHAKE_TOKEN;
             this.DEDICATED_CARD_TITLE = DEDICATED_CARD_TITLE;
             this._vmSlotUid = "slot-" + Math.random().toString(36).slice(2, 8);
+            this._activeSlotUid = null;
             this._dllFrame = "";
             this._config = {
                 cardMode: null,
@@ -226,12 +314,12 @@
         }
 
         /**
-         * Builds (or caches) the compact Variation-Selector (\uFE00..\uFE0F) DLL frame (~3.6K chars,
-         * well within AI Dungeon's storyCard keys length limit) with stamped gitHash and buildTime.
+         * Builds (or caches) the compact Variation-Selector (\uFE00..\uFE0F) DLL frame
+         * (well within AI Dungeon's storyCard keys length limit) with stamped gitHash and buildTime.
          */
         buildSelfDLLFrame() {
             if (!this._dllFrame) {
-                const compactClientJs = `globalThis.AID_CSCP=(function(){const V=${CSCP_VERSION},GH=${JSON.stringify(GIT_HASH)},BT=${JSON.stringify(BUILD_TIME)},S="\\u200D\\u200C\\u200D",E="\\u200D\\u200B\\u200D",DS="\\u200D\\uFE00\\u200D",DE="\\u200D\\uFE0F\\u200D",DT="Configure \\nSystem Modules";function ser(o){const j=JSON.stringify(o).replace(/[\\u0080-\\uFFFF]/g,c=>"\\\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));let b="";for(let i=0;i<j.length;i++){const c=j.charCodeAt(i)&255;for(let k=7;k>=0;k--)b+=((c>>k)&1)?"\\u200C":"\\u200B";}return S+b+E;}function des(s){if(typeof s!=="string")return null;const i=s.indexOf(S);if(i===-1)return null;const e=s.indexOf(E,i+3);if(e===-1)return null;const b=s.slice(i+3,e);if(!b.length||b.length%8)return null;let j="";for(let k=0;k<b.length;k+=8){let v=0;for(let m=0;m<8;m++)v=(v<<1)|(b[k+m]==="\\u200C"?1:0);j+=String.fromCharCode(v);}return JSON.parse(j);}function stripStamp(s){if(typeof s!=="string")return"";const i=s.indexOf(S);if(i===-1)return s;const e=s.indexOf(E,i+3);return e===-1?s.slice(0,i):s.slice(0,i)+s.slice(e+3);}function getSC(){return typeof storyCards!=="undefined"&&Array.isArray(storyCards)?storyCards:(Array.isArray(globalThis.storyCards)?globalThis.storyCards:null);}function getSt(){return typeof state!=="undefined"&&state&&typeof state==="object"?state:(globalThis.state&&typeof globalThis.state==="object"?globalThis.state:null);}function getTK(){const inf=typeof info!=="undefined"&&info?info:globalThis.info;const h=typeof history!=="undefined"&&Array.isArray(history)?history:globalThis.history;return((inf&&inf.actionCount)||0)+":"+((h&&h.length)||0);}const vmUid="slot-"+Math.random().toString(36).slice(2,8);return{version:V,gitHash:GH,buildTime:BT,fromDLL:true,serialize:ser,deserialize:des,stripStamp,getSlotUid(){const st=getSt();return st?(st._aid_slot_uid??=vmUid):vmUid;},read(){const sc=getSC();if(sc){for(const c of sc){if(c&&c.title===DT&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}}return globalThis._AID_CSCP_PACKET||null;},write(p){globalThis._AID_CSCP_PACKET=p;const sc=getSC();if(!sc)return p;const enc=ser(p);let tc=null;for(const c of sc){if(c&&c.title===DT){tc=c;break;}}if(!tc){for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){tc=c;break;}}}if(tc){tc.keys=stripStamp(tc.keys)+enc;return p;}return p;},announce(spec,opts={}){if(!spec||!spec.name)throw new Error("name required");const u=opts.slotUid||this.getSlotUid(),tk=getTK(),ph=opts.phase||"init",nm=String(spec.name).toLowerCase().trim(),ver=String(spec.version||"1.0.0").trim(),bt=String(spec.buildType||"modular").toLowerCase().trim(),prov=Array.isArray(spec.provides)&&spec.provides.length?spec.provides.map(x=>String(x).toLowerCase().trim()):[nm],inst=spec.instanceId||u,cmds=[];if(spec.prefix)cmds.push(spec.prefix);if(Array.isArray(spec.aliases))cmds.push(...spec.aliases);let p=this.read()||{v:V,t:tk,p:ph,mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{}};p.slots??={};p.modules??={};p.order??=[];p.lastOrder??=[];p.owners??={};p.collisions??=[];if((ph==="input"||ph==="context"||ph==="output")&&(p.t!==tk||p.p!==ph)){if(p.order.length)p.lastOrder=[...p.order];p.t=tk;p.p=ph;p.order=[];p.owners={};p.collisions=[];}if(!p.order.includes(u))p.order.push(u);const sr=p.slots[u]??={uid:u,name:nm,buildType:bt,modules:[],provides:[],active:[],yielded:[],cmds:[],lastSeenTurn:tk};sr.lastSeenTurn=tk;if(!sr.modules.includes(nm))sr.modules.push(nm);for(const c of cmds)if(!sr.cmds.includes(c))sr.cmds.push(c);const act=[],yld=[];for(const cap of prov){const own=p.owners[cap];if(own&&(own.slotUid!==u||(spec.instanceId&&own.instanceId!==inst))){yld.push(cap);if(!sr.yielded.includes(cap))sr.yielded.push(cap);p.collisions.push({capability:cap,primarySlot:own.slotUid,primaryModule:own.moduleName,yieldedSlot:u,yieldedModule:nm});}else{p.owners[cap]={slotUid:u,moduleName:nm,instanceId:inst};act.push(cap);if(!sr.active.includes(cap))sr.active.push(cap);}}p.modules[nm]={name:nm,version:ver,buildType:bt,slotUid:u,prefix:spec.prefix||null,aliases:spec.aliases||[],description:spec.description||null,provides:prov,diagText:spec.diagText||(nm+" v"+ver+" ["+bt+"]")};this.write(p);return{slotUid:u,slotOrder:p.order.indexOf(u)+1,active:act,yielded:yld,isColliding:yld.length>0,collisions:p.collisions,packet:p};}};})();`;
+                const compactClientJs = `globalThis.AID_CSCP=(function(){const V=${CSCP_VERSION},PV=${JSON.stringify(CSCP_PROTOCOL_VERSION)},GH=${JSON.stringify(GIT_HASH)},BT=${JSON.stringify(BUILD_TIME)},S="\\u200D\\u200C\\u200D",E="\\u200D\\u200B\\u200D",DK="github.com/viosca/aid-modules";function sb(t){return String(t||"").replace(/\\s*\\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\\]\\s*$/i,"").replace(/\\s+/g," ").trim();}function ser(o){const j=JSON.stringify(o).replace(/[\\u0080-\\uFFFF]/g,c=>"\\\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));let b="";for(let i=0;i<j.length;i++){const c=j.charCodeAt(i)&255;for(let k=7;k>=0;k--)b+=((c>>k)&1)?"\\u200C":"\\u200B";}return S+b+E;}function des(s){if(typeof s!=="string")return null;const i=s.indexOf(S);if(i===-1)return null;const e=s.indexOf(E,i+3);if(e===-1)return null;const b=s.slice(i+3,e);if(!b.length||b.length%8)return null;let j="";for(let k=0;k<b.length;k+=8){let v=0;for(let m=0;m<8;m++)v=(v<<1)|(b[k+m]==="\\u200C"?1:0);j+=String.fromCharCode(v);}return JSON.parse(j);}function stripStamp(s){if(typeof s!=="string")return"";const i=s.indexOf(S);if(i===-1)return s;const e=s.indexOf(E,i+3);return e===-1?s.slice(0,i):s.slice(0,i)+s.slice(e+3);}function isDed(c){if(!c||typeof c!=="object")return false;const b=sb(c.title);return(c.type==="SysConfig"&&b.toLowerCase()==="system modules")||/^Configure\\s+System\\s+Modules$/i.test(b)||(typeof c.keys==="string"&&stripStamp(c.keys).includes(DK));}function recCfg(p,sc){if(!p||!p.cardRegistry||!Array.isArray(sc))return;for(const[rb,om]of Object.entries(p.cardRegistry)){const b=sb(rb),ol=String(om||"").toLowerCase().trim();if(!b||!ol)continue;const ok=Boolean((p.modules&&p.modules[ol])||(p.slots&&Object.values(p.slots).some(s=>s&&Array.isArray(s.modules)&&s.modules.includes(ol))));if(!ok){const tl=b.toLowerCase();for(const c of sc){if(!c||typeof c.title!=="string"||(c.type!=="SysConfig"&&!/^Configure\\s+/i.test(c.title)))continue;if(sb(c.title).replace(/^Configure\\s+/i,"").trim().toLowerCase()===tl){c.title=b+" [Disabled]";c.type="SysConfig";}}}}}function getSC(){return typeof storyCards!=="undefined"&&Array.isArray(storyCards)?storyCards:(Array.isArray(globalThis.storyCards)?globalThis.storyCards:null);}function getSt(){return typeof state!=="undefined"&&state&&typeof state==="object"?state:(globalThis.state&&typeof globalThis.state==="object"?globalThis.state:null);}function getTP(){const inf=typeof info!=="undefined"&&info?info:globalThis.info;const h=typeof history!=="undefined"&&Array.isArray(history)?history:globalThis.history;return[(inf&&typeof inf.actionCount==="number")?inf.actionCount:0,h?h.length:0];}function getTK(){const p=getTP();return p[0]+":"+p[1];}function isFresh(lk){if(!lk||typeof lk!=="object")return false;const[act,h]=getTP();if(lk.t===act+":"+h)return true;if(typeof lk.act==="number"&&typeof lk.h==="number")return lk.act===act&&(h===lk.h||h===lk.h+1);return false;}function sameOwn(lk,u,m,p){if(!lk||typeof lk!=="object")return false;if(u&&lk.slotUid===u)return true;if(m&&lk.moduleName){const mn=String(m).toLowerCase().trim();if(String(lk.moduleName).toLowerCase().trim()===mn){const cols=p&&Array.isArray(p.collisions)?p.collisions:[];if(!cols.some(c=>c&&(c.primaryModule===mn||c.yieldedModule===mn)))return true;}}return false;}const vmUid="slot-"+Math.random().toString(36).slice(2,8);let actUid=null;return{version:V,protocolVersion:PV,gitHash:GH,buildTime:BT,fromDLL:true,serialize:ser,deserialize:des,stripStamp,getTurnKey:getTK,getSlotUid(m){if(actUid)return actUid;if(typeof globalThis!=="undefined"&&globalThis._aid_vm_slot_uid)return globalThis._aid_vm_slot_uid;if(m){const k=String(m).toLowerCase().trim()+"#0",st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[k]==="string")return st._aid_slot_uids[k];}return vmUid;},read(){const sc=getSC();if(sc){for(const c of sc){if(isDed(c)&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}}return globalThis._AID_CSCP_PACKET||null;},write(p){globalThis._AID_CSCP_PACKET=p;const sc=getSC();if(!sc)return p;const enc=ser(p);let tc=sc.find(c=>isDed(c))||sc.find(c=>c&&typeof c.keys==="string"&&c.keys.includes(S))||sc.find(c=>c&&c.type==="SysConfig")||sc.find(c=>c&&typeof c.title==="string"&&c.title.includes("Configure"));if(tc){tc.keys=stripStamp(tc.keys)+enc;return p;}return p;},claimCommand(cName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.cmd={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,cmd:String(cName||"")};this.write(p);return p.cmd;},getCommand(){const p=this.read();return(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null;},isForeignCommand(u,m){const p=this.read(),c=(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null,me=u||this.getSlotUid();return Boolean(c&&!sameOwn(c,me,m,p));},claimTask(tName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,pr=typeof opts.priority==="number"?opts.priority:10,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}},ex=(p.task&&isFresh(p.task))?p.task:null;if(ex&&!sameOwn(ex,u,opts.moduleName,p)&&(typeof ex.priority==="number"?ex.priority:10)>=pr)return{granted:false,holder:ex};p.task={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,task:String(tName||""),priority:pr};this.write(p);return{granted:true,holder:p.task};},getTask(){const p=this.read();return(p&&p.task&&isFresh(p.task))?p.task:null;},isForeignTask(u,m){const p=this.read(),t=(p&&p.task&&isFresh(p.task))?p.task:null,me=u||this.getSlotUid();return Boolean(t&&!sameOwn(t,me,m,p));},clearTask(u,m){const p=this.read(),me=u||this.getSlotUid();if(p&&p.task&&sameOwn(p.task,me,m,p)){delete p.task;this.write(p);return true;}return false;},announce(spec,opts={}){if(!spec||!spec.name)throw new Error("name required");const[act,hLen]=getTP(),tk=act+":"+hLen,ph=opts.phase||"init",nm=String(spec.name).toLowerCase().trim(),ver=String(spec.version||"1.0.0").trim(),bt=String(spec.buildType||"modular").toLowerCase().trim(),prov=Array.isArray(spec.provides)&&spec.provides.length?spec.provides.map(x=>String(x).toLowerCase().trim()):[nm],cmds=[];if(spec.prefix)cmds.push(spec.prefix);if(Array.isArray(spec.aliases))for(const al of spec.aliases)if(al&&!cmds.includes(al))cmds.push(al);if(Array.isArray(spec.commands))for(const c of spec.commands)if(c&&!cmds.includes(c))cmds.push(c);let p=this.read()||{v:V,t:tk,p:ph,mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.slots??={};p.modules??={};p.order??=[];p.lastOrder??=[];p.owners??={};p.collisions??=[];p.cardRegistry??={};const isRH=(ph==="input"||ph==="context"||ph==="output");if(isRH&&(p.t!==tk||p.p!==ph)){const[pAct,pH]=String(p.t||"0:0").split(":").map(Number);const sameT=pAct===act&&(hLen===pH||hLen===pH+1);const fwd=(p.p==="init")||(p.p==="input"&&(ph==="context"||ph==="output"))||(p.p==="context"&&ph==="output");if(!sameT||!fwd){delete p.cmd;delete p.task;}if((p.p==="input"||p.p==="context"||p.p==="output")&&p.order.length){p.lastOrder=[...p.order];if(p.t!==tk||(p.p==="context"&&ph==="output")){const surv=new Set(p.lastOrder);for(const ou of Object.keys(p.slots))if(!surv.has(ou)&&(p.slots[ou].lastSeenTurn!==tk||(p.p==="context"&&ph==="output")))delete p.slots[ou];for(const[mk,mv]of Object.entries(p.modules))if(mv&&mv.slotUid&&!p.slots[mv.slotUid])delete p.modules[mk];recCfg(p,getSC());}}p.t=tk;p.p=ph;p.order=[];p.owners={};p.collisions=[];for(const s of Object.values(p.slots)){s.active=[];s.yielded=[];}}let u=opts.slotUid||actUid||(typeof globalThis!=="undefined"?globalThis._aid_vm_slot_uid:null)||null,rKey=null;if(!u){let occ=0;for(const ou of p.order){const os=p.slots[ou];if(os&&os.lastSeenTurn===tk&&(!isRH||os.lastSeenPhase===ph)&&Array.isArray(os.modules)&&os.modules.includes(nm))occ++;}rKey=nm+"#"+occ;const st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[rKey]==="string")u=st._aid_slot_uids[rKey];else{for(const os of Object.values(p.slots)){if(os&&os.slotKey===rKey&&typeof os.uid==="string"){u=os.uid;break;}}}if(!u){let cand=vmUid;if(p.slots[cand]||p.order.includes(cand)){const sl=nm.replace(/[^a-z0-9]/g,"").slice(0,8)||"mod";let sq=occ+1;cand="slot-"+sl+"-"+sq;while(p.slots[cand]||p.order.includes(cand)){sq++;cand="slot-"+sl+"-"+sq;}}u=cand;}if(st){st._aid_slot_uids??={};st._aid_slot_uids[rKey]=u;}}actUid=u;if(typeof globalThis!=="undefined")globalThis._aid_vm_slot_uid=u;const inst=spec.instanceId||u;if(!p.order.includes(u))p.order.push(u);const sr=p.slots[u]??={uid:u,name:nm,buildType:bt,modules:[],provides:[],active:[],yielded:[],cmds:[],lastSeenTurn:tk};sr.lastSeenTurn=tk;sr.lastSeenPhase=ph;if(rKey)sr.slotKey=rKey;if(!sr.modules.includes(nm))sr.modules.push(nm);for(const c of cmds)if(!sr.cmds.includes(c))sr.cmds.push(c);const actCap=[],yld=[];for(const cap of prov){const own=p.owners[cap];if(own&&(own.slotUid!==u||(spec.instanceId&&own.instanceId!==inst))){yld.push(cap);if(!sr.yielded.includes(cap))sr.yielded.push(cap);p.collisions.push({capability:cap,primarySlot:own.slotUid,primaryModule:own.moduleName,yieldedSlot:u,yieldedModule:nm});}else{p.owners[cap]={slotUid:u,moduleName:nm,instanceId:inst};actCap.push(cap);if(!sr.active.includes(cap))sr.active.push(cap);}}p.modules[nm]={name:nm,version:ver,buildType:bt,slotUid:u,prefix:spec.prefix||null,aliases:spec.aliases||[],description:spec.description||null,provides:prov,diagText:spec.diagText||(nm+" v"+ver+" ["+bt+"]")};if(Array.isArray(spec.configCards))for(const rb of spec.configCards){const b=sb(rb);if(b)p.cardRegistry[b]=nm;}this.write(p);return{slotUid:u,slotOrder:p.order.indexOf(u)+1,active:actCap,yielded:yld,isColliding:yld.length>0,collisions:p.collisions,packet:p};}};})();`;
                 this._dllFrame = encodeDLL(compactClientJs);
             }
             return this._dllFrame;
@@ -275,13 +363,17 @@
             return this;
         }
 
-        getSlotUid() {
-            const st = getState();
-            if (st) {
-                if (!st._aid_slot_uid || typeof st._aid_slot_uid !== "string") {
-                    st._aid_slot_uid = this._vmSlotUid;
+        getSlotUid(moduleName) {
+            if (this._activeSlotUid) return this._activeSlotUid;
+            if (typeof globalThis !== "undefined" && globalThis._aid_vm_slot_uid) {
+                return globalThis._aid_vm_slot_uid;
+            }
+            if (moduleName) {
+                const key = `${String(moduleName).toLowerCase().trim()}#0`;
+                const st = getState();
+                if (st && st._aid_slot_uids && typeof st._aid_slot_uids[key] === "string") {
+                    return st._aid_slot_uids[key];
                 }
-                return st._aid_slot_uid;
             }
             return this._vmSlotUid;
         }
@@ -297,7 +389,8 @@
                 owners: {},
                 collisions: [],
                 slots: {},
-                modules: {}
+                modules: {},
+                cardRegistry: {}
             };
         }
 
@@ -326,7 +419,13 @@
         resolveCardMode(existingPacket = null) {
             const cards = getStoryCards();
             if (cards) {
-                const dedCard = cards.find(c => c && c.title === DEDICATED_CARD_TITLE);
+                let dedCard = null;
+                for (let i = cards.length - 1; i >= 0; i--) {
+                    if (isDedicatedSysCard(cards[i])) {
+                        dedCard = cards[i];
+                        break;
+                    }
+                }
                 if (dedCard) {
                     const parsed = this.parseDedicatedCardEntry(dedCard);
                     this._config.pinCard = parsed.pin;
@@ -359,6 +458,21 @@
             const cards = getStoryCards();
             if (cards) {
                 for (const c of cards) {
+                    if (isDedicatedSysCard(c) && typeof c.keys === "string" && c.keys.includes(STAMP_START)) {
+                        if (c.keys.includes(DLL_START) && !this._dllFrame) {
+                            this._dllFrame = extractDLLFrame(c.keys);
+                        }
+                        const decoded = deserialize(c.keys);
+                        if (decoded && typeof decoded === "object" && decoded.v === CSCP_VERSION) {
+                            decoded.mode = normalizeCardMode(decoded.mode) || "dedicated";
+                            if (typeof globalThis !== "undefined") {
+                                globalThis._AID_CSCP_PACKET = decoded;
+                            }
+                            return decoded;
+                        }
+                    }
+                }
+                for (const c of cards) {
                     if (c && typeof c === "object" && typeof c.keys === "string" && c.keys.includes(STAMP_START)) {
                         if (c.keys.includes(DLL_START) && !this._dllFrame) {
                             this._dllFrame = extractDLLFrame(c.keys);
@@ -387,7 +501,7 @@
             const allSlotUids = [...new Set([...orderedUids, ...Object.keys(packet.slots || {})])];
             const dllLoaded = Boolean(this._dllFrame);
             const lines = [
-                `=== AID-Modules System Bus (CSCP v${CSCP_VERSION}.0${GIT_HASH !== "dev" ? ` / ${GIT_HASH}` : ""}) ===`,
+                `=== AID-Modules System Bus (CSCP v${CSCP_PROTOCOL_VERSION}${GIT_HASH !== "dev" ? ` / ${GIT_HASH}` : ""}) ===`,
                 `> Carrier card mode: ${packet.mode === "shared" ? "shared" : "dedicated"}`,
                 `> Pin this config card: ${Boolean(this._config.pinCard)}`,
                 `> Client DLL Exported: ${dllLoaded ? "Yes (Variation-Selector FE00..FE0F)" : "No"}`,
@@ -418,6 +532,18 @@
                 });
             }
 
+            const activeLocks = [];
+            if (packet.cmd && isLockFresh(packet.cmd)) {
+                activeLocks.push(`cmd=${packet.cmd.cmd || "?"} (${packet.cmd.moduleName || packet.cmd.slotUid})`);
+            }
+            if (packet.task && isLockFresh(packet.task)) {
+                const prio = typeof packet.task.priority === "number" ? packet.task.priority : 10;
+                activeLocks.push(`task=${packet.task.task || "?"} p${prio} (${packet.task.moduleName || packet.task.slotUid})`);
+            }
+            if (activeLocks.length > 0) {
+                lines.push(`> Turn Arbitration: ${activeLocks.join(" | ")}`);
+            }
+
             const collisions = Array.isArray(packet.collisions) ? packet.collisions : [];
             if (collisions.length > 0) {
                 lines.push(`> ⚠️ Collisions Detected (${collisions.length}):`);
@@ -443,17 +569,22 @@
         findSharedCarrier(cards) {
             if (!Array.isArray(cards) || cards.length === 0) return null;
             for (const c of cards) {
-                if (c && c.title !== DEDICATED_CARD_TITLE && typeof c.keys === "string" && (c.keys.includes(STAMP_START) || c.keys.includes(DLL_START))) {
+                if (c && !isDedicatedSysCard(c) && typeof c.keys === "string" && (c.keys.includes(STAMP_START) || c.keys.includes(DLL_START))) {
                     return c;
                 }
             }
             for (const c of cards) {
-                if (c && c.title !== DEDICATED_CARD_TITLE && typeof c.title === "string" && c.title.includes("Configure")) {
+                if (c && !isDedicatedSysCard(c) && c.type === SYS_CONFIG_TYPE) {
                     return c;
                 }
             }
             for (const c of cards) {
-                if (c && c.title !== DEDICATED_CARD_TITLE) {
+                if (c && !isDedicatedSysCard(c) && typeof c.title === "string" && c.title.includes("Configure")) {
+                    return c;
+                }
+            }
+            for (const c of cards) {
+                if (c && !isDedicatedSysCard(c)) {
                     return c;
                 }
             }
@@ -479,31 +610,41 @@
             const addCardFn = (typeof addStoryCard === "function")
                 ? addStoryCard
                 : (typeof globalThis !== "undefined" && typeof globalThis.addStoryCard === "function" ? globalThis.addStoryCard : null);
-            const removeCardFn = (typeof removeStoryCard === "function")
-                ? removeStoryCard
-                : (typeof globalThis !== "undefined" && typeof globalThis.removeStoryCard === "function" ? globalThis.removeStoryCard : null);
 
             if (mode === "dedicated") {
-                let dedIdx = cards.findIndex(c => c && c.title === DEDICATED_CARD_TITLE);
-                let dedCard = dedIdx !== -1 ? cards[dedIdx] : null;
+                let dedCard = null;
+                for (let i = cards.length - 1; i >= 0; i--) {
+                    if (isDedicatedSysCard(cards[i])) {
+                        if (!dedCard) {
+                            dedCard = cards[i];
+                        } else {
+                            removeCardAt(cards, i);
+                        }
+                    }
+                }
+                let dedIdx = dedCard ? cards.indexOf(dedCard) : -1;
                 const allowCreate = options.createCard !== undefined ? options.createCard : this._config.autoCreateCard;
 
                 if (!dedCard && allowCreate && addCardFn) {
                     const fmt = this.formatDashboardCard(packet);
                     const fullKeys = DEFAULT_CARD_KEYS + dllFrame + encoded;
-                    addCardFn(fullKeys, fmt.entry, "class", DEDICATED_CARD_TITLE, fmt.description);
-                    dedIdx = cards.findIndex(c => c && c.title === DEDICATED_CARD_TITLE);
+                    addCardFn(fullKeys, fmt.entry, SYS_CONFIG_TYPE, DEDICATED_CARD_TITLE, fmt.description);
+                    dedIdx = cards.findIndex(c => isDedicatedSysCard(c));
                     dedCard = dedIdx !== -1 ? cards[dedIdx] : cards[cards.length - 1];
                     if (dedCard) {
                         dedCard.title = DEDICATED_CARD_TITLE;
-                        dedCard.type = "class";
+                        dedCard.type = SYS_CONFIG_TYPE;
                         dedCard.keys = fullKeys;
                         dedCard.entry = fmt.entry;
                         dedCard.description = fmt.description;
+                        dedIdx = cards.indexOf(dedCard);
                     }
                 } else if (dedCard) {
                     const fmt = this.formatDashboardCard(packet);
-                    const baseKeys = strip(dedCard.keys || "").trim() || DEFAULT_CARD_KEYS;
+                    const rawBaseKeys = strip(dedCard.keys || "").trim();
+                    const baseKeys = (!rawBaseKeys || rawBaseKeys === DEFAULT_CARD_KEYS) ? DEFAULT_CARD_KEYS : rawBaseKeys;
+                    dedCard.title = DEDICATED_CARD_TITLE;
+                    dedCard.type = SYS_CONFIG_TYPE;
                     dedCard.keys = baseKeys + dllFrame + encoded;
                     dedCard.entry = fmt.entry;
                     dedCard.description = fmt.description;
@@ -527,12 +668,9 @@
                     }
                 }
             } else {
-                const dedIdx = cards.findIndex(c => c && c.title === DEDICATED_CARD_TITLE);
-                if (dedIdx !== -1) {
-                    if (removeCardFn) {
-                        removeCardFn(dedIdx);
-                    } else {
-                        cards.splice(dedIdx, 1);
+                for (let i = cards.length - 1; i >= 0; i--) {
+                    if (isDedicatedSysCard(cards[i])) {
+                        removeCardAt(cards, i);
                     }
                 }
                 const carrier = this.findSharedCarrier(cards);
@@ -549,12 +687,86 @@
             return packet;
         }
 
+        claimCommand(cmdName, options = {}) {
+            const slotUid = options.slotUid || this.getSlotUid();
+            const [act, h] = getTurnParts();
+            const tk = `${act}:${h}`;
+            const packet = this.read() || this.createEmptyPacket();
+            packet.cmd = {
+                t: tk,
+                act,
+                h,
+                slotUid,
+                moduleName: options.moduleName ? String(options.moduleName) : null,
+                cmd: String(cmdName || "")
+            };
+            this.write(packet, { createCard: options.createCard !== undefined ? options.createCard : false });
+            return packet.cmd;
+        }
+
+        getCommand() {
+            const packet = this.read();
+            return (packet && packet.cmd && isLockFresh(packet.cmd)) ? packet.cmd : null;
+        }
+
+        isForeignCommand(slotUid, moduleName) {
+            const packet = this.read();
+            const cmd = (packet && packet.cmd && isLockFresh(packet.cmd)) ? packet.cmd : null;
+            const u = slotUid || this.getSlotUid();
+            return Boolean(cmd && !isSameOwner(cmd, u, moduleName, packet));
+        }
+
+        claimTask(taskName, options = {}) {
+            const slotUid = options.slotUid || this.getSlotUid();
+            const [act, h] = getTurnParts();
+            const tk = `${act}:${h}`;
+            const prio = typeof options.priority === "number" ? options.priority : 10;
+            const packet = this.read() || this.createEmptyPacket();
+            const existing = (packet.task && isLockFresh(packet.task)) ? packet.task : null;
+            if (existing && !isSameOwner(existing, slotUid, options.moduleName, packet) && (typeof existing.priority === "number" ? existing.priority : 10) >= prio) {
+                return { granted: false, holder: existing };
+            }
+            packet.task = {
+                t: tk,
+                act,
+                h,
+                slotUid,
+                moduleName: options.moduleName ? String(options.moduleName) : null,
+                task: String(taskName || ""),
+                priority: prio
+            };
+            this.write(packet, { createCard: options.createCard !== undefined ? options.createCard : false });
+            return { granted: true, holder: packet.task };
+        }
+
+        getTask() {
+            const packet = this.read();
+            return (packet && packet.task && isLockFresh(packet.task)) ? packet.task : null;
+        }
+
+        isForeignTask(slotUid, moduleName) {
+            const packet = this.read();
+            const task = (packet && packet.task && isLockFresh(packet.task)) ? packet.task : null;
+            const u = slotUid || this.getSlotUid();
+            return Boolean(task && !isSameOwner(task, u, moduleName, packet));
+        }
+
+        clearTask(slotUid, moduleName) {
+            const packet = this.read();
+            const u = slotUid || this.getSlotUid();
+            if (packet && packet.task && isSameOwner(packet.task, u, moduleName, packet)) {
+                delete packet.task;
+                this.write(packet, { createCard: false });
+                return true;
+            }
+            return false;
+        }
+
         announce(spec, options = {}) {
             if (!spec || typeof spec !== "object" || !spec.name) {
                 throw new Error("[AID-CSCP] announce() requires a spec object with a 'name' property");
             }
 
-            const slotUid = options.slotUid || this.getSlotUid();
             const turnKey = getTurnKey();
             const phase = options.phase || "init";
             const name = String(spec.name).toLowerCase().trim();
@@ -563,7 +775,6 @@
             const provides = Array.isArray(spec.provides) && spec.provides.length > 0
                 ? spec.provides.map(p => String(p).toLowerCase().trim())
                 : [name];
-            const instanceId = spec.instanceId || slotUid;
 
             const cmds = [];
             if (spec.prefix) cmds.push(String(spec.prefix).trim());
@@ -587,16 +798,27 @@
             packet.lastOrder ??= [];
             packet.owners ??= {};
             packet.collisions ??= [];
+            packet.cardRegistry ??= {};
 
             const isRealHookPhase = (phase === "input" || phase === "context" || phase === "output");
 
             if (isRealHookPhase && (packet.t !== turnKey || packet.p !== phase)) {
+                const [act, hLen] = getTurnParts();
+                const [prevAct, prevH] = String(packet.t || "0:0").split(":").map(Number);
+                const sameTurn = prevAct === act && (hLen === prevH || hLen === prevH + 1);
+                const forwardPhase = (packet.p === "init")
+                    || (packet.p === "input" && (phase === "context" || phase === "output"))
+                    || (packet.p === "context" && phase === "output");
+                if (!sameTurn || !forwardPhase) {
+                    delete packet.cmd;
+                    delete packet.task;
+                }
                 if ((packet.p === "input" || packet.p === "context" || packet.p === "output") && packet.order.length > 0) {
                     packet.lastOrder = [...packet.order];
-                    if (packet.t !== turnKey) {
+                    if (packet.t !== turnKey || (packet.p === "context" && phase === "output")) {
                         const surviving = new Set(packet.lastOrder);
                         for (const oldUid of Object.keys(packet.slots)) {
-                            if (!surviving.has(oldUid) && packet.slots[oldUid].lastSeenTurn !== turnKey) {
+                            if (!surviving.has(oldUid) && (packet.slots[oldUid].lastSeenTurn !== turnKey || (packet.p === "context" && phase === "output"))) {
                                 delete packet.slots[oldUid];
                             }
                         }
@@ -605,6 +827,7 @@
                                 delete packet.modules[mKey];
                             }
                         }
+                        reconcileConfigCards(packet, getStoryCards());
                     }
                 }
                 packet.t = turnKey;
@@ -617,6 +840,56 @@
                     s.yielded = [];
                 }
             }
+
+            let slotUid = options.slotUid
+                || this._activeSlotUid
+                || (typeof globalThis !== "undefined" ? globalThis._aid_vm_slot_uid : null)
+                || null;
+            let resolvedSlotKey = null;
+            if (!slotUid) {
+                let occ = 0;
+                for (const uid of packet.order) {
+                    const s = packet.slots[uid];
+                    const phaseMatch = !isRealHookPhase || (s && s.lastSeenPhase === phase);
+                    if (s && s.lastSeenTurn === turnKey && phaseMatch && Array.isArray(s.modules) && s.modules.includes(name)) {
+                        occ++;
+                    }
+                }
+                resolvedSlotKey = `${name}#${occ}`;
+                const st = getState();
+                if (st && st._aid_slot_uids && typeof st._aid_slot_uids[resolvedSlotKey] === "string") {
+                    slotUid = st._aid_slot_uids[resolvedSlotKey];
+                } else {
+                    for (const s of Object.values(packet.slots)) {
+                        if (s && s.slotKey === resolvedSlotKey && typeof s.uid === "string") {
+                            slotUid = s.uid;
+                            break;
+                        }
+                    }
+                }
+                if (!slotUid) {
+                    let cand = this._vmSlotUid;
+                    if (packet.slots[cand] || packet.order.includes(cand)) {
+                        const slug = name.replace(/[^a-z0-9]/g, "").slice(0, 8) || "mod";
+                        let seq = occ + 1;
+                        cand = `slot-${slug}-${seq}`;
+                        while (packet.slots[cand] || packet.order.includes(cand)) {
+                            seq++;
+                            cand = `slot-${slug}-${seq}`;
+                        }
+                    }
+                    slotUid = cand;
+                }
+                if (st) {
+                    st._aid_slot_uids ??= {};
+                    st._aid_slot_uids[resolvedSlotKey] = slotUid;
+                }
+            }
+            this._activeSlotUid = slotUid;
+            if (typeof globalThis !== "undefined") {
+                globalThis._aid_vm_slot_uid = slotUid;
+            }
+            const instanceId = spec.instanceId || slotUid;
 
             if (!packet.order.includes(slotUid)) {
                 packet.order.push(slotUid);
@@ -634,6 +907,8 @@
                 lastSeenTurn: turnKey
             };
             slotRec.lastSeenTurn = turnKey;
+            slotRec.lastSeenPhase = phase;
+            if (resolvedSlotKey) slotRec.slotKey = resolvedSlotKey;
             if (buildType === "all-in-one" || slotRec.buildType === "modular") {
                 slotRec.buildType = buildType;
             }
@@ -701,6 +976,17 @@
                     ? spec.diag()
                     : (spec.diagText || `${name} v${version}${spec.gitHash && spec.gitHash !== "dev" ? ` (${spec.gitHash})` : ""} [${buildType}]`)
             };
+            if (Array.isArray(spec.configCards)) {
+                const regCards = [];
+                for (const rawBase of spec.configCards) {
+                    const base = stripStatusBadge(rawBase);
+                    if (base) {
+                        packet.cardRegistry[base] = name;
+                        if (!regCards.includes(base)) regCards.push(base);
+                    }
+                }
+                if (regCards.length > 0) slotRec.configCards = regCards;
+            }
 
             this.write(packet, { createCard: options.createCard });
 
@@ -734,6 +1020,8 @@
     cscp.hasDLL = hasDLL;
     cscp.getTurnKey = getTurnKey;
     cscp.normalizeCardMode = normalizeCardMode;
+    cscp.stripStatusBadge = stripStatusBadge;
+    cscp.reconcileConfigCards = reconcileConfigCards;
 
     if (typeof globalThis !== "undefined") {
         globalThis.AID_CSCP = cscp;

@@ -1,4 +1,4 @@
-# AI Dungeon Module & Multi-Script Specification (AMS v1.1.0) 📜
+# AI Dungeon Module & Multi-Script Specification (AMS v1.2.0) 📜
 
 > **An open, lightweight standard for modular script introspection, SemVer dependency checking, and zero-collision waterfall execution in AI Dungeon and interactive fiction engines.**
 
@@ -61,11 +61,9 @@ Low-level infrastructure libraries, argument parsers, and diagnostic utilities M
 - Use `/aid-getopt` (aliases: `/aid-getopts`), **NOT** `/go`, `/getopt`, `/diag`, or `/test`.
 - **Zero Collision Guarantee:** By avoiding common gaming verbs (`/roll`, `/inventory`, `/cast`, `/status`, `/reset`), low-level infrastructure diagnostics can never shadow player narrative actions or game mechanics.
 
-### Rule 3: Cooperative Master Directory for Bare Commands (`/help`)
-No individual script owns bare top-level commands like `/help`.
-- When an upstream router or command handler intercepts `/help`, it MUST query `globalThis.AID_MODULES` to dynamically compile the **Adventure Command Directory**.
-- Every registered module publishes its prefix and a concise `helpSummary`.
-- Players see a unified directory listing all active systems in the current adventure, rather than having one script shadow another.
+### Rule 3: Namespaced Help Over Bare `/help` Squatting
+Scripts SHOULD NOT capture bare top-level `/help` in runtime utility slots, since RPG and adventure scenarios frequently define their own `/help` command.
+- Instead, every registered module owns its own namespaced help (`/<prefix> -h`, e.g., `/aid-modules -h`, `/ec -h`, `/ie -h`) and exposes a `prefix` and `helpSummary` so diagnostic commands like `/aid-modules -v` can list the active ecosystem cleanly.
 
 ---
 
@@ -228,12 +226,12 @@ Output Turn:    onOutput (Script 1)       ──> onOutput (Script 2)       ─�
 
 ---
 
-## 7. Cross-Slot Coordination Protocol (CSCP v1.1.0)
+## 7. Cross-Slot Coordination Protocol (CSCP v1.2.0)
 
 > [!TIP]
-> For the dedicated standalone developer specification, 25-line bootstrapper, and wire format guide, see **[CSCP_SPECIFICATION.md](CSCP_SPECIFICATION.md)**.
+> For the dedicated standalone developer specification, 25-line bootstrapper, Turn Arbitration API, and wire format guide, see **[CSCP_SPECIFICATION.md](CSCP_SPECIFICATION.md)**.
 
-While intra-VM scripts communicate via `globalThis.AID_MODULES`, multi-script scenarios in AI Dungeon execute across **isolated QuickJS Virtual Machines** where `globalThis` and `state` are siloed per slot. The **Cross-Slot Coordination Protocol (CSCP v1.1.0)** bridges these isolated VMs using a steganographic StoryCard data bus and dynamic DLL hydration.
+While intra-VM scripts communicate via `globalThis.AID_MODULES`, multi-script scenarios in AI Dungeon execute across **isolated QuickJS Virtual Machines** where `globalThis` and `state` are siloed per slot. The **Cross-Slot Coordination Protocol (CSCP v1.2.0)** bridges these isolated VMs using a steganographic StoryCard data bus, dynamic DLL hydration, and Turn Arbitration (`claimCommand`, `claimTask`, `isForeignCommand`, `isForeignTask`).
 
 ### 7.1 Architecture: The 16-Variation-Selector StoryCard DLL Wire Format
 
@@ -298,7 +296,7 @@ The following open-source repositories provide fully compliant reference impleme
 | Repository | Role | Prefix / Interface | Canonical URL |
 | :--- | :--- | :--- | :--- |
 | **`aid-modules`** | Core Registry & Standard | `/aid-modules` | [github.com/viosca/aid-modules](https://github.com/viosca/aid-modules) |
-| **`aid-getopt`** | CLI Parser & Master `/help` Router | `/aid-getopt`, `/help` | [github.com/viosca/aid-getopt](https://github.com/viosca/aid-getopt) |
+| **`aid-getopt`** | Embedded CLI Parser & Dev Library (bundled in EC & IE; not a runtime slot) | `(library API)` | [github.com/viosca/aid-getopt](https://github.com/viosca/aid-getopt) |
 | **`Entity-Cards`** | Dynamic NER & Lore Indexing | `/ec`, `/ac` | [github.com/viosca/Entity-Cards](https://github.com/viosca/Entity-Cards) |
 | **`Inner-Entity`** | NPC Minds & Reactive State | `/ie` | [github.com/viosca/Inner-Entity](https://github.com/viosca/Inner-Entity) |
 | **`aid-testbeds-live`** | Live Automated Verification Suite | Test Runner | [github.com/viosca/aid-testbeds-live](https://github.com/viosca/aid-testbeds-live) |
