@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.2.0)
 //
-//   Build Generation: 2026-12-02 06:55:33 UTC
-//   Git Commit:       099445e
+//   Build Generation: 2026-12-02 07:06:48 UTC
+//   Git Commit:       a48c560
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -62,8 +62,8 @@
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "099445e";
-    const BUILD_TIME = "2026-12-02 06:55:33 UTC";
+    const GIT_HASH = "a48c560";
+    const BUILD_TIME = "2026-12-02 07:06:48 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -1080,8 +1080,8 @@
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "099445e";
-    const BUILD_TIME = "2026-12-02 06:55:33 UTC";
+    const GIT_HASH = "a48c560";
+    const BUILD_TIME = "2026-12-02 07:06:48 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
