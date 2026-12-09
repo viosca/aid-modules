@@ -148,6 +148,20 @@ console.log("=================================================================="
         assert.strictEqual(resDedMode.matched, true);
         assert(resDedMode.output.includes("dedicated"));
 
+        // Test Authoring Do-prefix unwrapping + -i / -you pronoun recovery
+        const resWrappedHelp = AID.executeCommandString(
+            "\n> [AI, polish and incorporate authors input into the story. Author as Ben:] /aid-modules -h.\n"
+        );
+        assert(resWrappedHelp && resWrappedHelp.includes("AID-Modules & CSCP Command Reference"));
+
+        const resWrappedInfo = AID.executeCommandString(
+            "\n> [AI, polish and incorporate authors input into the story. Author as Ben:] /aid-modules -you.\n"
+        );
+        assert(resWrappedInfo && resWrappedInfo.includes("Registered Modules"));
+
+        const resQMark = AID.executeCommandString("> You /aid-modules -?");
+        assert(resQMark && resQMark.includes("AID-Modules & CSCP Command Reference"));
+
         console.log("   ✔ In-game /aid-modules & /aid-module slash commands integrated with aid-getopt");
     } catch (_) {
         console.log("   (Skipping /aid-modules router test - standalone environment)");

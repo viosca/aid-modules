@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.2.0)
 //
-//   Build Generation: 2026-12-02 07:06:48 UTC
-//   Git Commit:       a48c560
+//   Build Generation: 2026-12-09 03:32:04 UTC
+//   Git Commit:       53d09f1
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -62,8 +62,8 @@
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "a48c560";
-    const BUILD_TIME = "2026-12-02 07:06:48 UTC";
+    const GIT_HASH = "53d09f1";
+    const BUILD_TIME = "2026-12-09 03:32:04 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -1080,8 +1080,8 @@
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "a48c560";
-    const BUILD_TIME = "2026-12-02 07:06:48 UTC";
+    const GIT_HASH = "53d09f1";
+    const BUILD_TIME = "2026-12-09 03:32:04 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -1394,20 +1394,49 @@
         }
 
         /**
+         * Unwraps player input across Say, Do, Story, and custom Authoring prefixes
+         * (e.g. `> [AI, ...] Author as Ben: /aid-modules -h.`).
+         */
+        _unwrapCommandInput(rawInput) {
+            if (typeof rawInput !== "string") return "";
+            let str = rawInput.trim();
+            const sayMatch = str.match(/(?:^|\n)(?:>\s*)?(?:[^\n"“]+?)\s*(?:says?|asks?|exclaims?|shouts?),?\s*["“]([\s\S]*?)["”][\s.!?]*$/i);
+            if (sayMatch) {
+                str = sayMatch[1].trim();
+            } else {
+                const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)[.!?,;:)]*$/i);
+                if (doMatchWithGt) {
+                    str = doMatchWithGt[1].trim();
+                } else {
+                    const doMatchRaw = str.match(/^(?:(?:\[[^\]]*\]\s*)*(?:Author\s+as\s+[^\n/]+?\s+)?|(?:You:?\s+))?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)[.!?,;:)]*$/i);
+                    if (doMatchRaw) {
+                        str = doMatchRaw[1].trim();
+                    }
+                }
+            }
+            if (str !== "-?" && str !== "--?") {
+                str = str.replace(/(?<=\S)[.!?,;:)]+$/, "");
+            }
+            return str;
+        }
+
+        /**
          * Handles standalone `/aid-modules` commands when AID-Modules runs in its own slot.
          */
         executeCommandString(rawInput) {
             if (typeof rawInput !== "string") return null;
-            const trimmed = rawInput.trim().replace(/^>\s*(?:You\s+(?:say,?\s*["“]?)?)?/i, "").replace(/["”.!?\s]+$/, "");
+            const trimmed = this._unwrapCommandInput(rawInput);
             if (!/^\/aid-modules?(?:\s|$)/i.test(trimmed)) return null;
 
             const tokens = trimmed.split(/\s+/).slice(1);
-            const flags = { verbose: false, cscp: false, version: false, help: false, "card-mode": "" };
+            const flags = { verbose: false, info: false, cscp: false, version: false, help: false, "card-mode": "" };
             const operands = [];
 
             for (let i = 0; i < tokens.length; i++) {
-                const t = tokens[i];
+                let t = tokens[i];
+                if (/^--?you$/i.test(t)) t = "-i";
                 if (t === "-v" || t === "--verbose") flags.verbose = true;
+                else if (t === "-i" || t === "--info") flags.info = true;
                 else if (t === "--cscp") flags.cscp = true;
                 else if (t === "--version") flags.version = true;
                 else if (t === "-h" || t === "--help" || t === "-?") flags.help = true;
@@ -1430,9 +1459,10 @@
                     "==================================================================",
                     "  📦 AID-Modules & CSCP Command Reference",
                     "==================================================================",
-                    "Usage: /aid-modules [-v, --verbose] [--cscp] [--card-mode <dedicated|shared>] [--version]",
+                    "Usage: /aid-modules [-i, -v, --verbose] [--cscp] [--card-mode <dedicated|shared>] [--version]",
                     "Aliases: /aid-module",
                     "Options:",
+                    "  -i, --info           Alias for --verbose (full module & CSCP waterfall info)",
                     "  -v, --verbose        Display full module metadata and CSCP slot waterfall",
                     "  --cscp               Display CSCP cross-slot bus and carrier status",
                     "  -m, --card-mode <m>  Set CSCP carrier mode: 'dedicated' (aliases: dashboard, visible)",
@@ -1457,7 +1487,7 @@
                     : "dedicated (Dedicated 'System Modules [ON]' SysConfig card)";
                 return `📦 [AID-Modules CSCP]: Carrier mode switched to ${desc}.`;
             }
-            return this.report({ verbose: Boolean(flags.verbose || flags.cscp) });
+            return this.report({ verbose: Boolean(flags.verbose || flags.info || flags.cscp) });
         }
 
         hook(phase, inText, inStop) {
@@ -1470,7 +1500,7 @@
                     delete st._aid_modules_saw_context;
                 }
                 if (typeof inText === "string") {
-                    const trimmedCmd = inText.trim().replace(/^>\s*(?:You\s+(?:say,?\s*["“]?)?)?/i, "").replace(/["”.!?\s]+$/, "");
+                    const trimmedCmd = this._unwrapCommandInput(inText);
                     if (/^\/aid-modules?(?:\s|$)/i.test(trimmedCmd) && this.cscp && typeof this.cscp.claimCommand === "function") {
                         this.cscp.claimCommand("/aid-modules", {
                             slotUid: this.cscp.getSlotUid(),
@@ -1693,6 +1723,7 @@
                 aliases: ["aid-module"],
                 description: "Display registered AI Dungeon modules, CSCP waterfall slots, and versions",
                 options: {
+                    "info|i": false,
                     "verbose|v": false,
                     "cscp": false,
                     "card-mode|m=s": "",
