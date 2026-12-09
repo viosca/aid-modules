@@ -354,19 +354,17 @@
             if (sayMatch) {
                 str = sayMatch[1].trim();
             } else {
-                const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)[.!?,;:)]*$/i);
+                const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
                 if (doMatchWithGt) {
                     str = doMatchWithGt[1].trim();
                 } else {
-                    const doMatchRaw = str.match(/^(?:(?:\[[^\]]*\]\s*)*(?:Author\s+as\s+[^\n/]+?\s+)?|(?:You:?\s+))?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)[.!?,;:)]*$/i);
+                    const doMatchRaw = str.match(/^(?:(?:\[[^\]]*\]\s*)*(?:Author\s+as\s+[^\n/]+?\s+)?|(?:You:?\s+))?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
                     if (doMatchRaw) {
                         str = doMatchRaw[1].trim();
                     }
                 }
             }
-            if (str !== "-?" && str !== "--?") {
-                str = str.replace(/(?<=\S)[.!?,;:)]+$/, "");
-            }
+            str = str.replace(/(?<=\S)(?<!-)[.!?,;:)]+$/, "");
             return str;
         }
 

@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.2.0)
 //
-//   Build Generation: 2026-12-09 03:32:04 UTC
-//   Git Commit:       53d09f1
+//   Build Generation: 2026-12-09 03:32:49 UTC
+//   Git Commit:       d911c2e
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -62,8 +62,8 @@
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "53d09f1";
-    const BUILD_TIME = "2026-12-09 03:32:04 UTC";
+    const GIT_HASH = "d911c2e";
+    const BUILD_TIME = "2026-12-09 03:32:49 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -1080,8 +1080,8 @@
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "53d09f1";
-    const BUILD_TIME = "2026-12-09 03:32:04 UTC";
+    const GIT_HASH = "d911c2e";
+    const BUILD_TIME = "2026-12-09 03:32:49 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -1404,19 +1404,17 @@
             if (sayMatch) {
                 str = sayMatch[1].trim();
             } else {
-                const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)[.!?,;:)]*$/i);
+                const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
                 if (doMatchWithGt) {
                     str = doMatchWithGt[1].trim();
                 } else {
-                    const doMatchRaw = str.match(/^(?:(?:\[[^\]]*\]\s*)*(?:Author\s+as\s+[^\n/]+?\s+)?|(?:You:?\s+))?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)[.!?,;:)]*$/i);
+                    const doMatchRaw = str.match(/^(?:(?:\[[^\]]*\]\s*)*(?:Author\s+as\s+[^\n/]+?\s+)?|(?:You:?\s+))?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
                     if (doMatchRaw) {
                         str = doMatchRaw[1].trim();
                     }
                 }
             }
-            if (str !== "-?" && str !== "--?") {
-                str = str.replace(/(?<=\S)[.!?,;:)]+$/, "");
-            }
+            str = str.replace(/(?<=\S)(?<!-)[.!?,;:)]+$/, "");
             return str;
         }
 
