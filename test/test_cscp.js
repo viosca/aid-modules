@@ -7,6 +7,7 @@ const vm = require("vm");
 
 const AID = require("../src/aid-modules");
 const CSCPClient = require("../src/cscp-client");
+const { createSlotVM: createAidSlotVM } = require("aid-test/unit");
 
 console.log("==================================================================");
 console.log("  TEST SUITE: CSCP Server & Client (Multi-VM Cross-Slot Protocol)");
@@ -72,28 +73,8 @@ const serverCode = fs.readFileSync(LIB_MODULES_PATH, "utf8");
 }
 
 // Helper to run code in an isolated QuickJS-like VM context with per-slot state
-function createSlotVM(sharedCards, sharedInfo, sharedHistory, slotState) {
-    const sandbox = {
-        Math, String, Array, Object, Number, RegExp, Set, Map, JSON,
-        parseInt, parseFloat, isNaN, isFinite, Date,
-        storyCards: sharedCards,
-        info: sharedInfo,
-        history: sharedHistory,
-        state: slotState,
-        text: "",
-        stop: false,
-        addStoryCard(keys, entry, type, title, description) {
-            const card = { keys, entry, type, title, description };
-            sharedCards.push(card);
-            return card;
-        },
-        removeStoryCard(index) {
-            sharedCards.splice(index, 1);
-        }
-    };
-    sandbox.globalThis = sandbox;
-    return { sandbox, ctx: vm.createContext(sandbox) };
-}
+const createSlotVM = (storyCards, info, history, state) =>
+    createAidSlotVM({ storyCards, info, history, state });
 
 // 3. Multi-VM Waterfall Discovery & Option B Dedicated System Modules Card
 {

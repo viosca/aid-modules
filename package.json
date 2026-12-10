@@ -5,7 +5,12 @@
   "main": "src/aid-modules.js",
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node scripts/build.js && node test/test_aid_modules.js && node test/test_cscp.js"
+    "test": "node scripts/build.js && node test/test_aid_modules.js && node test/test_cscp.js",
+    "test:live": "node test/live/run.js"
+  },
+  "devDependencies": {
+    "aid-connector": "^0.2.0",
+    "aid-test": "file:../aid-test"
   },
   "keywords": [
     "ai-dungeon",
