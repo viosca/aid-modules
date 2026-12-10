@@ -7,7 +7,7 @@ const vm = require("vm");
 
 const AID = require("../src/aid-modules");
 const CSCPClient = require("../src/cscp-client");
-const { createSlotVM: createAidSlotVM } = require("aid-test/unit");
+const { createSlotVM: createAidSlotVM } = require("aid-testlib/unit");
 
 console.log("==================================================================");
 console.log("  TEST SUITE: CSCP Server & Client (Multi-VM Cross-Slot Protocol)");

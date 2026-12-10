@@ -16,7 +16,7 @@ const {
     sendAndExpect,
     assertCard,
     runSuite
-} = require("aid-test/live");
+} = require("aid-testlib/live");
 
 const AM_ROOT = path.resolve(__dirname, "../..");
 

@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "aid-connector": "^0.2.0",
-    "aid-test": "file:../aid-test"
+    "aid-testlib": "file:../aid-testlib"
   },
   "keywords": [
     "ai-dungeon",
