@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.2.0)
 //
-//   Build Generation: 2026-12-09 03:32:49 UTC
-//   Git Commit:       d911c2e
+//   Build Generation: 2026-12-13 05:57:42 UTC
+//   Git Commit:       7101d71
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -62,8 +62,8 @@
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "d911c2e";
-    const BUILD_TIME = "2026-12-09 03:32:49 UTC";
+    const GIT_HASH = "7101d71";
+    const BUILD_TIME = "2026-12-13 05:57:42 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -1080,8 +1080,8 @@
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "d911c2e";
-    const BUILD_TIME = "2026-12-09 03:32:49 UTC";
+    const GIT_HASH = "7101d71";
+    const BUILD_TIME = "2026-12-13 05:57:42 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -1403,6 +1403,9 @@
             const sayMatch = str.match(/(?:^|\n)(?:>\s*)?(?:[^\n"“]+?)\s*(?:says?|asks?|exclaims?|shouts?),?\s*["“]([\s\S]*?)["”][\s.!?]*$/i);
             if (sayMatch) {
                 str = sayMatch[1].trim();
+                if (str.startsWith("/") && (str.match(/"/g) || []).length % 2 === 1) {
+                    str += '"';
+                }
             } else {
                 const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
                 if (doMatchWithGt) {

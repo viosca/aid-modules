@@ -353,6 +353,9 @@
             const sayMatch = str.match(/(?:^|\n)(?:>\s*)?(?:[^\n"“]+?)\s*(?:says?|asks?|exclaims?|shouts?),?\s*["“]([\s\S]*?)["”][\s.!?]*$/i);
             if (sayMatch) {
                 str = sayMatch[1].trim();
+                if (str.startsWith("/") && (str.match(/"/g) || []).length % 2 === 1) {
+                    str += '"';
+                }
             } else {
                 const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
                 if (doMatchWithGt) {
