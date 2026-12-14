@@ -185,8 +185,10 @@ npm test
 ==================================================================
 ```
 
+See **[TEST_RESULTS.md](TEST_RESULTS.md)** for the latest verified test summary.
+
 ---
 
 ## 📄 License
 
-MIT © Randy Viosca ([@Random_Variable](https://github.com/viosca))
+MIT © Randy Viosca ([@Random_Variable](https://github.com/viosca)) — all source and distribution artifacts are purposefully kept unminified and unobfuscated so anyone can read, inspect, copy, or reuse them freely.
