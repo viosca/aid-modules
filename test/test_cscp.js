@@ -594,6 +594,43 @@ const createSlotVM = (storyCards, info, history, state) =>
     console.log("   ✔ Legacy migration, UI duplicate card cleanup, and domain-agnostic [Disabled] reconciler verified");
 }
 
+// ----------------------------------------------------------------------------
+// Part 10: Generic CSCP interop metadata (turnHold + foreignPatterns)
+// ----------------------------------------------------------------------------
+console.log("\n--- Part 10: Generic CSCP interop metadata (turnHold + foreignPatterns) ---");
+{
+    const cardsI = [];
+    const infoI = { actionCount: 20 };
+    const histI = [{ text: "Turn 20", type: "story" }];
+    const amSlot = createSlotVM(cardsI, infoI, histI, {});
+    vm.runInContext(fs.readFileSync(LIB_MODULES_PATH, "utf8"), amSlot.ctx);
+    amSlot.sandbox.AID.hook("context", "Turn 20", false);
+
+    // Peer slot using DLL client announces generic interop metadata
+    const peerSlot = createSlotVM(cardsI, infoI, histI, {});
+    vm.runInContext(fs.readFileSync(path.resolve(__dirname, "../library-cscp-loader.js"), "utf8"), peerSlot.ctx);
+    const peerCscp = peerSlot.sandbox.loadCSCP();
+    assert(peerCscp, "DLL CSCP client must load");
+    peerCscp.announce({
+        name: "custom-rpg",
+        version: "1.0.0",
+        provides: ["custom-rpg"],
+        interop: {
+            turnHold: 20,
+            foreignPatterns: ["^RPG_STAT:", 123, "", "x".repeat(200), "^RPG_CARD$"]
+        }
+    }, { phase: "context" });
+
+    const pkt = peerCscp.read();
+    assert(pkt && pkt.modules && pkt.modules["custom-rpg"], "custom-rpg module must be in CSCP packet");
+    assert.deepStrictEqual(pkt.modules["custom-rpg"].interop, {
+        turnHold: 20,
+        foreignPatterns: ["^RPG_STAT:", "^RPG_CARD$"]
+    }, "CSCP must sanitize and preserve generic interop metadata");
+
+    console.log("   ✔ Generic CSCP interop metadata (turnHold + foreignPatterns) verified");
+}
+
 console.log("==================================================================");
 console.log("  🎉 ALL CSCP SERVER & CLIENT TESTS PASSED (100% SUCCESS)");
 console.log("==================================================================");
