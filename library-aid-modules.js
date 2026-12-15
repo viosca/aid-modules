@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.2.1)
 //
-//   Build Generation: 2026-12-14 22:13:59 UTC
-//   Git Commit:       6544d81
+//   Build Generation: 2026-12-15 16:47:16 UTC
+//   Git Commit:       f629876
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -62,8 +62,8 @@
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "6544d81";
-    const BUILD_TIME = "2026-12-14 22:13:59 UTC";
+    const GIT_HASH = "f629876";
+    const BUILD_TIME = "2026-12-15 16:47:16 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -358,7 +358,7 @@
          */
         buildSelfDLLFrame() {
             if (!this._dllFrame) {
-                const compactClientJs = `globalThis.AID_CSCP=(function(){const V=${CSCP_VERSION},PV=${JSON.stringify(CSCP_PROTOCOL_VERSION)},GH=${JSON.stringify(GIT_HASH)},BT=${JSON.stringify(BUILD_TIME)},S="\\u200D\\u200C\\u200D",E="\\u200D\\u200B\\u200D",DK="github.com/viosca/aid-modules";function sb(t){return String(t||"").replace(/\\s*\\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\\]\\s*$/i,"").replace(/\\s+/g," ").trim();}function ser(o){const j=JSON.stringify(o).replace(/[\\u0080-\\uFFFF]/g,c=>"\\\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));let b="";for(let i=0;i<j.length;i++){const c=j.charCodeAt(i)&255;for(let k=7;k>=0;k--)b+=((c>>k)&1)?"\\u200C":"\\u200B";}return S+b+E;}function des(s){if(typeof s!=="string")return null;const i=s.indexOf(S);if(i===-1)return null;const e=s.indexOf(E,i+3);if(e===-1)return null;const b=s.slice(i+3,e);if(!b.length||b.length%8)return null;let j="";for(let k=0;k<b.length;k+=8){let v=0;for(let m=0;m<8;m++)v=(v<<1)|(b[k+m]==="\\u200C"?1:0);j+=String.fromCharCode(v);}return JSON.parse(j);}function stripStamp(s){if(typeof s!=="string")return"";const i=s.indexOf(S);if(i===-1)return s;const e=s.indexOf(E,i+3);return e===-1?s.slice(0,i):s.slice(0,i)+s.slice(e+3);}function isDed(c){if(!c||typeof c!=="object")return false;const b=sb(c.title);return(c.type==="SysConfig"&&b.toLowerCase()==="system modules")||/^Configure\\s+System\\s+Modules$/i.test(b)||(typeof c.keys==="string"&&stripStamp(c.keys).includes(DK));}function recCfg(p,sc){if(!p||!p.cardRegistry||!Array.isArray(sc))return;for(const[rb,om]of Object.entries(p.cardRegistry)){const b=sb(rb),ol=String(om||"").toLowerCase().trim();if(!b||!ol)continue;const ok=Boolean((p.modules&&p.modules[ol])||(p.slots&&Object.values(p.slots).some(s=>s&&Array.isArray(s.modules)&&s.modules.includes(ol))));if(!ok){const tl=b.toLowerCase();for(const c of sc){if(!c||typeof c.title!=="string"||(c.type!=="SysConfig"&&!/^Configure\\s+/i.test(c.title)))continue;if(sb(c.title).replace(/^Configure\\s+/i,"").trim().toLowerCase()===tl){c.title=b+" [Disabled]";c.type="SysConfig";}}}}}function getSC(){return typeof storyCards!=="undefined"&&Array.isArray(storyCards)?storyCards:(Array.isArray(globalThis.storyCards)?globalThis.storyCards:null);}function getSt(){return typeof state!=="undefined"&&state&&typeof state==="object"?state:(globalThis.state&&typeof globalThis.state==="object"?globalThis.state:null);}function getTP(){const inf=typeof info!=="undefined"&&info?info:globalThis.info;const h=typeof history!=="undefined"&&Array.isArray(history)?history:globalThis.history;return[(inf&&typeof inf.actionCount==="number")?inf.actionCount:0,h?h.length:0];}function getTK(){const p=getTP();return p[0]+":"+p[1];}function isFresh(lk){if(!lk||typeof lk!=="object")return false;const[act,h]=getTP();if(lk.t===act+":"+h)return true;if(typeof lk.act==="number"&&typeof lk.h==="number")return lk.act===act&&(h===lk.h||h===lk.h+1);return false;}function sameOwn(lk,u,m,p){if(!lk||typeof lk!=="object")return false;if(u&&lk.slotUid===u)return true;if(m&&lk.moduleName){const mn=String(m).toLowerCase().trim();if(String(lk.moduleName).toLowerCase().trim()===mn){const cols=p&&Array.isArray(p.collisions)?p.collisions:[];if(!cols.some(c=>c&&(c.primaryModule===mn||c.yieldedModule===mn)))return true;}}return false;}const vmUid="slot-"+Math.random().toString(36).slice(2,8);let actUid=null;return{version:V,protocolVersion:PV,gitHash:GH,buildTime:BT,fromDLL:true,serialize:ser,deserialize:des,stripStamp,getTurnKey:getTK,getSlotUid(m){if(actUid)return actUid;if(typeof globalThis!=="undefined"&&globalThis._aid_vm_slot_uid)return globalThis._aid_vm_slot_uid;if(m){const k=String(m).toLowerCase().trim()+"#0",st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[k]==="string")return st._aid_slot_uids[k];}return vmUid;},read(){const sc=getSC();if(sc){for(const c of sc){if(isDed(c)&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}}return globalThis._AID_CSCP_PACKET||null;},write(p){globalThis._AID_CSCP_PACKET=p;const sc=getSC();if(!sc)return p;const enc=ser(p);let tc=sc.find(c=>isDed(c))||sc.find(c=>c&&typeof c.keys==="string"&&c.keys.includes(S))||sc.find(c=>c&&c.type==="SysConfig")||sc.find(c=>c&&typeof c.title==="string"&&c.title.includes("Configure"));if(tc){tc.keys=stripStamp(tc.keys)+enc;return p;}return p;},claimCommand(cName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.cmd={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,cmd:String(cName||"")};this.write(p);return p.cmd;},getCommand(){const p=this.read();return(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null;},isForeignCommand(u,m){const p=this.read(),c=(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null,me=u||this.getSlotUid();return Boolean(c&&!sameOwn(c,me,m,p));},claimTask(tName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,pr=typeof opts.priority==="number"?opts.priority:10,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}},ex=(p.task&&isFresh(p.task))?p.task:null;if(ex&&!sameOwn(ex,u,opts.moduleName,p)&&(typeof ex.priority==="number"?ex.priority:10)>=pr)return{granted:false,holder:ex};p.task={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,task:String(tName||""),priority:pr};this.write(p);return{granted:true,holder:p.task};},getTask(){const p=this.read();return(p&&p.task&&isFresh(p.task))?p.task:null;},isForeignTask(u,m){const p=this.read(),t=(p&&p.task&&isFresh(p.task))?p.task:null,me=u||this.getSlotUid();return Boolean(t&&!sameOwn(t,me,m,p));},clearTask(u,m){const p=this.read(),me=u||this.getSlotUid();if(p&&p.task&&sameOwn(p.task,me,m,p)){delete p.task;this.write(p);return true;}return false;},announce(spec,opts={}){if(!spec||!spec.name)throw new Error("name required");const[act,hLen]=getTP(),tk=act+":"+hLen,ph=opts.phase||"init",nm=String(spec.name).toLowerCase().trim(),ver=String(spec.version||"1.0.0").trim(),bt=String(spec.buildType||"modular").toLowerCase().trim(),prov=Array.isArray(spec.provides)&&spec.provides.length?spec.provides.map(x=>String(x).toLowerCase().trim()):[nm],cmds=[];if(spec.prefix)cmds.push(spec.prefix);if(Array.isArray(spec.aliases))for(const al of spec.aliases)if(al&&!cmds.includes(al))cmds.push(al);if(Array.isArray(spec.commands))for(const c of spec.commands)if(c&&!cmds.includes(c))cmds.push(c);let p=this.read()||{v:V,t:tk,p:ph,mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.slots??={};p.modules??={};p.order??=[];p.lastOrder??=[];p.owners??={};p.collisions??=[];p.cardRegistry??={};const isRH=(ph==="input"||ph==="context"||ph==="output");if(isRH&&(p.t!==tk||p.p!==ph)){const[pAct,pH]=String(p.t||"0:0").split(":").map(Number);const sameT=pAct===act&&(hLen===pH||hLen===pH+1);const fwd=(p.p==="init")||(p.p==="input"&&(ph==="context"||ph==="output"))||(p.p==="context"&&ph==="output");if(!sameT||!fwd){delete p.cmd;delete p.task;}if((p.p==="input"||p.p==="context"||p.p==="output")&&p.order.length){p.lastOrder=[...p.order];if(p.t!==tk||(p.p==="context"&&ph==="output")){const surv=new Set(p.lastOrder);for(const ou of Object.keys(p.slots))if(!surv.has(ou)&&(p.slots[ou].lastSeenTurn!==tk||(p.p==="context"&&ph==="output")))delete p.slots[ou];for(const[mk,mv]of Object.entries(p.modules))if(mv&&mv.slotUid&&!p.slots[mv.slotUid])delete p.modules[mk];recCfg(p,getSC());}}p.t=tk;p.p=ph;p.order=[];p.owners={};p.collisions=[];for(const s of Object.values(p.slots)){s.active=[];s.yielded=[];}}let u=opts.slotUid||actUid||(typeof globalThis!=="undefined"?globalThis._aid_vm_slot_uid:null)||null,rKey=null;if(!u){let occ=0;for(const ou of p.order){const os=p.slots[ou];if(os&&os.lastSeenTurn===tk&&(!isRH||os.lastSeenPhase===ph)&&Array.isArray(os.modules)&&os.modules.includes(nm))occ++;}rKey=nm+"#"+occ;const st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[rKey]==="string")u=st._aid_slot_uids[rKey];else{for(const os of Object.values(p.slots)){if(os&&os.slotKey===rKey&&typeof os.uid==="string"){u=os.uid;break;}}}if(!u){let cand=vmUid;if(p.slots[cand]||p.order.includes(cand)){const sl=nm.replace(/[^a-z0-9]/g,"").slice(0,8)||"mod";let sq=occ+1;cand="slot-"+sl+"-"+sq;while(p.slots[cand]||p.order.includes(cand)){sq++;cand="slot-"+sl+"-"+sq;}}u=cand;}if(st){st._aid_slot_uids??={};st._aid_slot_uids[rKey]=u;}}actUid=u;if(typeof globalThis!=="undefined")globalThis._aid_vm_slot_uid=u;const inst=spec.instanceId||u;if(!p.order.includes(u))p.order.push(u);const sr=p.slots[u]??={uid:u,name:nm,buildType:bt,modules:[],provides:[],active:[],yielded:[],cmds:[],lastSeenTurn:tk};sr.lastSeenTurn=tk;sr.lastSeenPhase=ph;if(rKey)sr.slotKey=rKey;if(!sr.modules.includes(nm))sr.modules.push(nm);for(const c of cmds)if(!sr.cmds.includes(c))sr.cmds.push(c);const actCap=[],yld=[];for(const cap of prov){const own=p.owners[cap];if(own&&(own.slotUid!==u||(spec.instanceId&&own.instanceId!==inst))){yld.push(cap);if(!sr.yielded.includes(cap))sr.yielded.push(cap);p.collisions.push({capability:cap,primarySlot:own.slotUid,primaryModule:own.moduleName,yieldedSlot:u,yieldedModule:nm});}else{p.owners[cap]={slotUid:u,moduleName:nm,instanceId:inst};actCap.push(cap);if(!sr.active.includes(cap))sr.active.push(cap);}}p.modules[nm]={name:nm,version:ver,buildType:bt,slotUid:u,prefix:spec.prefix||null,aliases:spec.aliases||[],description:spec.description||null,provides:prov,diagText:spec.diagText||(nm+" v"+ver+" ["+bt+"]")};if(spec.interop&&typeof spec.interop==="object"){const io={};if(Number.isInteger(spec.interop.turnHold))io.turnHold=spec.interop.turnHold;if(Array.isArray(spec.interop.foreignPatterns)){const fp=spec.interop.foreignPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,16);if(fp.length)io.foreignPatterns=fp;}if(Object.keys(io).length)p.modules[nm].interop=io;}if(Array.isArray(spec.configCards))for(const rb of spec.configCards){const b=sb(rb);if(b)p.cardRegistry[b]=nm;}this.write(p);return{slotUid:u,slotOrder:p.order.indexOf(u)+1,active:actCap,yielded:yld,isColliding:yld.length>0,collisions:p.collisions,packet:p};}};})();`;
+                const compactClientJs = `globalThis.AID_CSCP=(function(){const V=${CSCP_VERSION},PV=${JSON.stringify(CSCP_PROTOCOL_VERSION)},GH=${JSON.stringify(GIT_HASH)},BT=${JSON.stringify(BUILD_TIME)},S="\\u200D\\u200C\\u200D",E="\\u200D\\u200B\\u200D",DK="github.com/viosca/aid-modules";function sb(t){return String(t||"").replace(/\\s*\\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\\]\\s*$/i,"").replace(/\\s+/g," ").trim();}function ser(o){const j=JSON.stringify(o).replace(/[\\u0080-\\uFFFF]/g,c=>"\\\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));let b="";for(let i=0;i<j.length;i++){const c=j.charCodeAt(i)&255;for(let k=7;k>=0;k--)b+=((c>>k)&1)?"\\u200C":"\\u200B";}return S+b+E;}function des(s){if(typeof s!=="string")return null;const i=s.indexOf(S);if(i===-1)return null;const e=s.indexOf(E,i+3);if(e===-1)return null;const b=s.slice(i+3,e);if(!b.length||b.length%8)return null;let j="";for(let k=0;k<b.length;k+=8){let v=0;for(let m=0;m<8;m++)v=(v<<1)|(b[k+m]==="\\u200C"?1:0);j+=String.fromCharCode(v);}return JSON.parse(j);}function stripStamp(s){if(typeof s!=="string")return"";const i=s.indexOf(S);if(i===-1)return s;const e=s.indexOf(E,i+3);return e===-1?s.slice(0,i):s.slice(0,i)+s.slice(e+3);}function isDed(c){if(!c||typeof c!=="object")return false;const b=sb(c.title);return(c.type==="SysConfig"&&b.toLowerCase()==="system modules")||/^Configure\\s+System\\s+Modules$/i.test(b)||(typeof c.keys==="string"&&stripStamp(c.keys).includes(DK));}function recCfg(p,sc){if(!p||!p.cardRegistry||!Array.isArray(sc))return;for(const[rb,om]of Object.entries(p.cardRegistry)){const b=sb(rb),ol=String(om||"").toLowerCase().trim();if(!b||!ol)continue;const ok=Boolean((p.modules&&p.modules[ol])||(p.slots&&Object.values(p.slots).some(s=>s&&Array.isArray(s.modules)&&s.modules.includes(ol))));if(!ok){const tl=b.toLowerCase();for(const c of sc){if(!c||typeof c.title!=="string"||(c.type!=="SysConfig"&&!/^Configure\\s+/i.test(c.title)))continue;if(sb(c.title).replace(/^Configure\\s+/i,"").trim().toLowerCase()===tl){c.title=b+" [Disabled]";c.type="SysConfig";}}}}}function getSC(){return typeof storyCards!=="undefined"&&Array.isArray(storyCards)?storyCards:(Array.isArray(globalThis.storyCards)?globalThis.storyCards:null);}function getSt(){return typeof state!=="undefined"&&state&&typeof state==="object"?state:(globalThis.state&&typeof globalThis.state==="object"?globalThis.state:null);}function getTP(){const inf=typeof info!=="undefined"&&info?info:globalThis.info;const h=typeof history!=="undefined"&&Array.isArray(history)?history:globalThis.history;return[(inf&&typeof inf.actionCount==="number")?inf.actionCount:0,h?h.length:0];}function getTK(){const p=getTP();return p[0]+":"+p[1];}function isFresh(lk){if(!lk||typeof lk!=="object")return false;const[act,h]=getTP();if(lk.t===act+":"+h)return true;if(typeof lk.act==="number"&&typeof lk.h==="number")return lk.act===act&&(h===lk.h||h===lk.h+1);return false;}function sameOwn(lk,u,m,p){if(!lk||typeof lk!=="object")return false;if(u&&lk.slotUid===u)return true;if(m&&lk.moduleName){const mn=String(m).toLowerCase().trim();if(String(lk.moduleName).toLowerCase().trim()===mn){const cols=p&&Array.isArray(p.collisions)?p.collisions:[];if(!cols.some(c=>c&&(c.primaryModule===mn||c.yieldedModule===mn)))return true;}}return false;}const vmUid="slot-"+Math.random().toString(36).slice(2,8);let actUid=null;return{version:V,protocolVersion:PV,gitHash:GH,buildTime:BT,fromDLL:true,serialize:ser,deserialize:des,stripStamp,getTurnKey:getTK,getSlotUid(m){if(actUid)return actUid;if(typeof globalThis!=="undefined"&&globalThis._aid_vm_slot_uid)return globalThis._aid_vm_slot_uid;if(m){const k=String(m).toLowerCase().trim()+"#0",st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[k]==="string")return st._aid_slot_uids[k];}return vmUid;},read(){const sc=getSC();if(sc){for(const c of sc){if(isDed(c)&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}}return globalThis._AID_CSCP_PACKET||null;},write(p){globalThis._AID_CSCP_PACKET=p;const sc=getSC();if(!sc)return p;const enc=ser(p);let tc=sc.find(c=>isDed(c))||sc.find(c=>c&&typeof c.keys==="string"&&c.keys.includes(S))||sc.find(c=>c&&c.type==="SysConfig")||sc.find(c=>c&&typeof c.title==="string"&&c.title.includes("Configure"));if(tc){tc.keys=stripStamp(tc.keys)+enc;return p;}return p;},claimCommand(cName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.cmd={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,cmd:String(cName||"")};this.write(p);return p.cmd;},getCommand(){const p=this.read();return(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null;},isForeignCommand(u,m){const p=this.read(),c=(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null,me=u||this.getSlotUid();return Boolean(c&&!sameOwn(c,me,m,p));},claimTask(tName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,pr=typeof opts.priority==="number"?opts.priority:10,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}},ex=(p.task&&isFresh(p.task))?p.task:null;if(ex&&!sameOwn(ex,u,opts.moduleName,p)&&(typeof ex.priority==="number"?ex.priority:10)>=pr)return{granted:false,holder:ex};p.task={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,task:String(tName||""),priority:pr};this.write(p);return{granted:true,holder:p.task};},getTask(){const p=this.read();return(p&&p.task&&isFresh(p.task))?p.task:null;},isForeignTask(u,m){const p=this.read(),t=(p&&p.task&&isFresh(p.task))?p.task:null,me=u||this.getSlotUid();return Boolean(t&&!sameOwn(t,me,m,p));},clearTask(u,m){const p=this.read(),me=u||this.getSlotUid();if(p&&p.task&&sameOwn(p.task,me,m,p)){delete p.task;this.write(p);return true;}return false;},announce(spec,opts={}){if(!spec||!spec.name)throw new Error("name required");const[act,hLen]=getTP(),tk=act+":"+hLen,ph=opts.phase||"init",nm=String(spec.name).toLowerCase().trim(),ver=String(spec.version||"1.0.0").trim(),bt=String(spec.buildType||"modular").toLowerCase().trim(),prov=Array.isArray(spec.provides)&&spec.provides.length?spec.provides.map(x=>String(x).toLowerCase().trim()):[nm],cmds=[];if(spec.prefix)cmds.push(spec.prefix);if(Array.isArray(spec.aliases))for(const al of spec.aliases)if(al&&!cmds.includes(al))cmds.push(al);if(Array.isArray(spec.commands))for(const c of spec.commands)if(c&&!cmds.includes(c))cmds.push(c);let p=this.read()||{v:V,t:tk,p:ph,mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.slots??={};p.modules??={};p.order??=[];p.lastOrder??=[];p.owners??={};p.collisions??=[];p.cardRegistry??={};const isRH=(ph==="input"||ph==="context"||ph==="output");if(isRH&&(p.t!==tk||p.p!==ph)){const[pAct,pH]=String(p.t||"0:0").split(":").map(Number);const sameT=pAct===act&&(hLen===pH||hLen===pH+1);const fwd=(p.p==="init")||(p.p==="input"&&(ph==="context"||ph==="output"))||(p.p==="context"&&ph==="output");if(!sameT||!fwd){delete p.cmd;delete p.task;}if((p.p==="input"||p.p==="context"||p.p==="output")&&p.order.length){p.lastOrder=[...p.order];if(p.t!==tk||(p.p==="context"&&ph==="output")){const surv=new Set(p.lastOrder);for(const ou of Object.keys(p.slots))if(!surv.has(ou)&&(p.slots[ou].lastSeenTurn!==tk||(p.p==="context"&&ph==="output")))delete p.slots[ou];for(const[mk,mv]of Object.entries(p.modules))if(mv&&mv.slotUid&&!p.slots[mv.slotUid])delete p.modules[mk];recCfg(p,getSC());}}p.t=tk;p.p=ph;p.order=[];p.owners={};p.collisions=[];for(const s of Object.values(p.slots)){s.active=[];s.yielded=[];}}let u=opts.slotUid||actUid||(typeof globalThis!=="undefined"?globalThis._aid_vm_slot_uid:null)||null,rKey=null;if(!u){let occ=0;for(const ou of p.order){const os=p.slots[ou];if(os&&os.lastSeenTurn===tk&&(!isRH||os.lastSeenPhase===ph)&&Array.isArray(os.modules)&&os.modules.includes(nm))occ++;}rKey=nm+"#"+occ;const st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[rKey]==="string")u=st._aid_slot_uids[rKey];else{for(const os of Object.values(p.slots)){if(os&&os.slotKey===rKey&&typeof os.uid==="string"){u=os.uid;break;}}}if(!u){let cand=vmUid;if(p.slots[cand]||p.order.includes(cand)){const sl=nm.replace(/[^a-z0-9]/g,"").slice(0,8)||"mod";let sq=occ+1;cand="slot-"+sl+"-"+sq;while(p.slots[cand]||p.order.includes(cand)){sq++;cand="slot-"+sl+"-"+sq;}}u=cand;}if(st){st._aid_slot_uids??={};st._aid_slot_uids[rKey]=u;}}actUid=u;if(typeof globalThis!=="undefined")globalThis._aid_vm_slot_uid=u;const inst=spec.instanceId||u;if(!p.order.includes(u))p.order.push(u);const sr=p.slots[u]??={uid:u,name:nm,buildType:bt,modules:[],provides:[],active:[],yielded:[],cmds:[],lastSeenTurn:tk};sr.lastSeenTurn=tk;sr.lastSeenPhase=ph;if(rKey)sr.slotKey=rKey;if(!sr.modules.includes(nm))sr.modules.push(nm);for(const c of cmds)if(!sr.cmds.includes(c))sr.cmds.push(c);const actCap=[],yld=[];for(const cap of prov){const own=p.owners[cap];if(own&&(own.slotUid!==u||(spec.instanceId&&own.instanceId!==inst))){yld.push(cap);if(!sr.yielded.includes(cap))sr.yielded.push(cap);p.collisions.push({capability:cap,primarySlot:own.slotUid,primaryModule:own.moduleName,yieldedSlot:u,yieldedModule:nm});}else{p.owners[cap]={slotUid:u,moduleName:nm,instanceId:inst};actCap.push(cap);if(!sr.active.includes(cap))sr.active.push(cap);}}p.modules[nm]={name:nm,version:ver,buildType:bt,slotUid:u,prefix:spec.prefix||null,aliases:spec.aliases||[],description:spec.description||null,provides:prov,diagText:spec.diagText||(nm+" v"+ver+" ["+bt+"]")};if(spec.scrubInContext===false)p.modules[nm].scrubInContext=false;if(Array.isArray(spec.scrubPatterns)){const sp=spec.scrubPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,8);if(sp.length)p.modules[nm].scrubPatterns=sp;}if(spec.interop&&typeof spec.interop==="object"){const io={};if(Number.isInteger(spec.interop.turnHold))io.turnHold=spec.interop.turnHold;if(Array.isArray(spec.interop.foreignPatterns)){const fp=spec.interop.foreignPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,16);if(fp.length)io.foreignPatterns=fp;}if(Object.keys(io).length)p.modules[nm].interop=io;}if(Array.isArray(spec.configCards))for(const rb of spec.configCards){const b=sb(rb);if(b)p.cardRegistry[b]=nm;}this.write(p);return{slotUid:u,slotOrder:p.order.indexOf(u)+1,active:actCap,yielded:yld,isColliding:yld.length>0,collisions:p.collisions,packet:p};}};})();`;
                 this._dllFrame = encodeDLL(compactClientJs);
             }
             return this._dllFrame;
@@ -1015,6 +1015,13 @@
                     ? spec.diag()
                     : (spec.diagText || `${name} v${version}${spec.gitHash && spec.gitHash !== "dev" ? ` (${spec.gitHash})` : ""} [${buildType}]`)
             };
+            if (spec.scrubInContext === false) {
+                packet.modules[name].scrubInContext = false;
+            }
+            if (Array.isArray(spec.scrubPatterns)) {
+                const sp = spec.scrubPatterns.filter(x => typeof x === "string" && x && x.length <= 160).slice(0, 8);
+                if (sp.length > 0) packet.modules[name].scrubPatterns = sp;
+            }
             if (spec.interop && typeof spec.interop === "object") {
                 const io = {};
                 if (Number.isInteger(spec.interop.turnHold)) io.turnHold = spec.interop.turnHold;
@@ -1089,8 +1096,8 @@
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "6544d81";
-    const BUILD_TIME = "2026-12-14 22:13:59 UTC";
+    const GIT_HASH = "f629876";
+    const BUILD_TIME = "2026-12-15 16:47:16 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -1250,6 +1257,10 @@
                 repository: spec.repository ? String(spec.repository).trim() : null,
                 prefix: spec.prefix ? String(spec.prefix).trim() : null,
                 aliases: Array.isArray(spec.aliases) ? spec.aliases.map(String) : [],
+                scrubInContext: spec.scrubInContext !== false,
+                scrubPatterns: Array.isArray(spec.scrubPatterns)
+                    ? spec.scrubPatterns.filter(x => typeof x === "string" && x && x.length <= 160).slice(0, 8)
+                    : [],
                 configCards: Array.isArray(spec.configCards) ? spec.configCards.map(String) : [],
                 helpSummary: spec.helpSummary ? String(spec.helpSummary).trim() : null,
                 help: (typeof spec.help === "function" || typeof spec.help === "string") ? spec.help : null,
@@ -1284,6 +1295,8 @@
                     repository: record.repository,
                     prefix: record.prefix,
                     aliases: record.aliases,
+                    scrubInContext: record.scrubInContext,
+                    scrubPatterns: record.scrubPatterns,
                     helpSummary: record.helpSummary,
                     diagText: typeof record.diag === "function" ? record.diag() : `${record.name} v${record.version}`
                 };
@@ -1430,15 +1443,153 @@
             return str;
         }
 
+        _parseRedirections(rawInput) {
+            if (typeof globalThis !== "undefined" && globalThis.AIDGetopt && typeof globalThis.AIDGetopt.parseRedirections === "function") {
+                return globalThis.AIDGetopt.parseRedirections(rawInput);
+            }
+            const redirects = { 0: "default", 1: "action", 2: "toast", 3: "llm" };
+            if (typeof rawInput !== "string" || !rawInput.includes(">")) {
+                return { cleanArgs: typeof rawInput === "string" ? rawInput : "", redirects };
+            }
+            const normDest = d => {
+                const s = String(d || "").toLowerCase();
+                if (s === "action" || s === "out") return "action";
+                if (s === "toast" || s === "err") return "toast";
+                if (s === "llm" || s === "ai" || s === "ctx") return "llm";
+                if (s === "null" || s === "none" || s === "/dev/null") return "null";
+                return null;
+            };
+            const rSingle = /^([0-3])?>(&[0-3]|action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
+            const rBoth = /^&>(action|toast|llm|ai|ctx|null|none|\/dev\/null)$/i;
+            const rEcho = /^>([+-])(action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
+            const toks = rawInput.match(/"[^"]*"|'[^']*'|[^\s]+/g) || [];
+            const kept = [];
+            for (const t of toks) {
+                if (!(t.startsWith('"') || t.startsWith("'"))) {
+                    const me = rEcho.exec(t);
+                    if (me) {
+                        const dest = normDest(me[2]);
+                        if (dest) { redirects[0] = me[1] === "-" ? "null" : "action"; redirects[1] = dest; continue; }
+                    }
+                    const mb = rBoth.exec(t);
+                    if (mb) {
+                        const dest = normDest(mb[1]);
+                        if (dest) { redirects[1] = dest; redirects[2] = dest; continue; }
+                    }
+                    const ms = rSingle.exec(t);
+                    if (ms) {
+                        const src = ms[1] !== undefined ? Number(ms[1]) : 1;
+                        const rhs = ms[2];
+                        const dest = rhs.startsWith("&")
+                            ? (redirects[Number(rhs.slice(1))] === "default" ? "action" : redirects[Number(rhs.slice(1))])
+                            : normDest(rhs);
+                        if (dest) { redirects[src] = dest; continue; }
+                    }
+                }
+                kept.push(t);
+            }
+            return { cleanArgs: kept.join(" "), redirects };
+        }
+
+        _routeOutput(streams, fd, st) {
+            const inf = typeof info !== "undefined" ? info : globalThis.info;
+            if (typeof globalThis !== "undefined" && globalThis.AIDGetopt && typeof globalThis.AIDGetopt.routeOutput === "function") {
+                return globalThis.AIDGetopt.routeOutput(streams, fd, { state: st, info: inf });
+            }
+            const r = { 1: fd[1] || "action", 2: fd[2] || "toast", 3: fd[3] || "llm" };
+            const buckets = { action: [], toast: [], llm: [] };
+            const push = (dest, val) => {
+                if (typeof val !== "string" || !val.trim() || dest === "null") return;
+                if (buckets[dest]) buckets[dest].push(val.trim());
+            };
+            push(r[1], streams.stdout);
+            push(r[2], streams.stderr);
+            push(r[3], streams.llm);
+            const actionText = buckets.action.join("\n");
+            const toastText = buckets.toast.join("\n");
+            const llmText = buckets.llm.join("\n");
+            if (toastText && st && typeof st === "object") {
+                const turn = Number.isInteger(inf?.actionCount) ? inf.actionCount : -1;
+                const same = st._aid_toast_turn === turn && typeof st.message === "string" && st.message.trim() !== "";
+                const combined = same ? `${st.message.trimEnd()}\n${toastText}` : toastText;
+                st.message = combined.length > 1000 ? `${combined.slice(0, 997)}...` : combined;
+                st._aid_toast_turn = turn;
+                st._aid_toast_last = st.message;
+            }
+            if (llmText && st && st._aid_fd && Array.isArray(st._aid_fd.llmQueue)) {
+                st._aid_fd.llmQueue.push(llmText);
+            }
+            return { actionText, toastText, llmText };
+        }
+
+        _tokenizeShellArgs(rawStr) {
+            const out = [];
+            const re = /"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|(\S+)/g;
+            let m;
+            while ((m = re.exec(String(rawStr || ""))) !== null) {
+                if (m[1] !== undefined) out.push(m[1].replace(/\\"/g, '"'));
+                else if (m[2] !== undefined) out.push(m[2].replace(/\\'/g, "'"));
+                else out.push(m[3]);
+            }
+            return out;
+        }
+
+        _formatPrintf(fmt, args = []) {
+            if (typeof globalThis !== "undefined" && globalThis.AIDGetopt && typeof globalThis.AIDGetopt.formatPrintf === "function") {
+                return globalThis.AIDGetopt.formatPrintf(fmt, args);
+            }
+            const unescaped = String(fmt ?? "")
+                .replace(/\\n/g, "\n")
+                .replace(/\\t/g, "\t")
+                .replace(/\\r/g, "\r")
+                .replace(/\\\\/g, "\\");
+            let idx = 0;
+            return unescaped.replace(/%(%|[-+0 ]?\d*(?:\.\d+)?[sdfi])/g, (m, spec) => {
+                if (spec === "%") return "%";
+                const arg = idx < args.length ? args[idx++] : "";
+                const type = spec.slice(-1);
+                if (type === "d" || type === "i") {
+                    const n = parseInt(arg, 10);
+                    return Number.isFinite(n) ? String(n) : "0";
+                }
+                if (type === "f") {
+                    const n = parseFloat(arg);
+                    if (!Number.isFinite(n)) return "0";
+                    const pm = spec.match(/\.(\d+)f$/);
+                    return pm ? n.toFixed(Number(pm[1])) : String(n);
+                }
+                return String(arg ?? "");
+            });
+        }
+
         /**
-         * Handles standalone `/aid-modules` commands when AID-Modules runs in its own slot.
+         * Handles standalone `/aid-modules`, `/print`, and `/printf` commands with FD redirection metadata.
          */
-        executeCommandString(rawInput) {
+        _executeCommandWithFd(rawInput) {
             if (typeof rawInput !== "string") return null;
             const trimmed = this._unwrapCommandInput(rawInput);
+
+            const printMatch = trimmed.match(/^\/(printf?)(?:\s+([\s\S]*)|$)/i);
+            if (printMatch) {
+                const isFmt = printMatch[1].toLowerCase() === "printf";
+                const rest = printMatch[2] || "";
+                const redir = this._parseRedirections(rest);
+                // Smart default for /print and /printf: suppress command echo unless explicitly >+... or 0>action
+                if (redir.redirects[0] === "default") {
+                    redir.redirects[0] = "null";
+                }
+                const args = this._tokenizeShellArgs(redir.cleanArgs);
+                const output = isFmt
+                    ? this._formatPrintf(args[0] ?? "", args.slice(1))
+                    : args.join(" ").replace(/\\n/g, "\n").replace(/\\t/g, "\t");
+                return { output, fd: redir.redirects, trimmed };
+            }
+
             if (!/^\/aid-modules?(?:\s|$)/i.test(trimmed)) return null;
 
-            const tokens = trimmed.split(/\s+/).slice(1);
+            const rest = trimmed.replace(/^\/aid-modules?\s*/i, "");
+            const redir = this._parseRedirections(rest);
+            const tokens = redir.cleanArgs.split(/\s+/).filter(Boolean);
             const flags = { verbose: false, info: false, cscp: false, version: false, help: false, "card-mode": "" };
             const operands = [];
 
@@ -1459,7 +1610,19 @@
                 }
             }
 
-            return this._runCliAction(flags, operands);
+            return {
+                output: this._runCliAction(flags, operands),
+                fd: redir.redirects,
+                trimmed
+            };
+        }
+
+        /**
+         * Handles standalone `/aid-modules` commands when AID-Modules runs in its own slot.
+         */
+        executeCommandString(rawInput) {
+            const res = this._executeCommandWithFd(rawInput);
+            return res ? res.output : null;
         }
 
         _runCliAction(flags, operands) {
@@ -1500,29 +1663,107 @@
             return this.report({ verbose: Boolean(flags.verbose || flags.info || flags.cscp) });
         }
 
+        _scrubContextCommands(text, packet) {
+            if (typeof text !== "string" || !text) return text;
+            const cmds = new Set(["/aid-modules", "/aid-module", "/print", "/printf"]);
+            const customPatterns = [];
+            const collectMod = (mod) => {
+                if (!mod || typeof mod !== "object" || mod.scrubInContext === false) return;
+                const list = [];
+                if (mod.prefix) list.push(mod.prefix);
+                if (Array.isArray(mod.aliases)) list.push(...mod.aliases);
+                if (Array.isArray(mod.commands)) list.push(...mod.commands);
+                for (const raw of list) {
+                    const c = String(raw || "").trim().toLowerCase();
+                    if (c.startsWith("/") && c.length > 1) cmds.add(c);
+                }
+                if (Array.isArray(mod.scrubPatterns)) {
+                    for (const p of mod.scrubPatterns.slice(0, 8)) {
+                        if (typeof p === "string" && p && p.length <= 160 && !customPatterns.includes(p)) {
+                            customPatterns.push(p);
+                        }
+                    }
+                }
+            };
+            for (const mod of this.modules.values()) collectMod(mod);
+            if (packet && packet.modules && typeof packet.modules === "object") {
+                for (const mod of Object.values(packet.modules)) collectMod(mod);
+            }
+
+            let out = text;
+            let changed = false;
+            if (cmds.size > 0) {
+                const escaped = Array.from(cmds)
+                    .sort((a, b) => b.length - a.length)
+                    .map(c => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+                const cmdAlt = escaped.join("|");
+                const lineRe = new RegExp(`(?:^|\\n)(?:>[^\\n]*?\\s|>\\s*)?"?(?:${cmdAlt})(?=\\s|$|[."'!?,;:])[^\\n]*(?:\\n[\\u200B-\\u200D]+)?`, "gi");
+                const next = out.replace(lineRe, "\n");
+                if (next !== out) { out = next; changed = true; }
+            }
+
+            const amBannerRe = /(?:^|\n)(?:>>>\s*)?(?:  )?📦 (?:AI Dungeon Modules \([^)]*\):[^\n]*(?:\n(?:  |    |• )[^\n]*)*|AID-Modules & CSCP Command Reference(?:\n(?:  |Usage:|Aliases:)[^\n]*)*|aid-modules v[^\n]*|\[AID-Modules CSCP\]:[^\n]*)/g;
+            const afterBanner = out.replace(amBannerRe, "\n");
+            if (afterBanner !== out) { out = afterBanner; changed = true; }
+
+            for (const pat of customPatterns) {
+                try {
+                    const re = new RegExp(pat, "gm");
+                    const afterCustom = out.replace(re, "\n");
+                    if (afterCustom !== out) { out = afterCustom; changed = true; }
+                } catch (_) {}
+            }
+
+            if (changed) {
+                out = out.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+            }
+            return out;
+        }
+
         hook(phase, inText, inStop) {
             this.sync(phase);
             const st = getState();
+            const inf = typeof info !== "undefined" ? info : globalThis.info;
+            const curTurn = Number.isInteger(inf?.actionCount) ? inf.actionCount : -1;
             if (phase === "input") {
                 if (st) {
                     delete st._aid_modules_cmd_out;
                     delete st._aid_modules_rerender_cmd;
                     delete st._aid_modules_saw_context;
+                    if (st._aid_fd && (st._aid_fd.turn !== curTurn || curTurn === -1)) {
+                        delete st._aid_fd;
+                    }
                 }
-                if (typeof inText === "string") {
-                    const trimmedCmd = this._unwrapCommandInput(inText);
-                    if (/^\/aid-modules?(?:\s|$)/i.test(trimmedCmd) && this.cscp && typeof this.cscp.claimCommand === "function") {
+                const execRes = this._executeCommandWithFd(inText);
+                if (execRes !== null) {
+                    const { output: cmdOut, fd, trimmed } = execRes;
+                    const allowAiTurn = fd[1] === "llm" || fd[0] === "llm";
+                    if (!allowAiTurn && this.cscp && typeof this.cscp.claimCommand === "function") {
                         this.cscp.claimCommand("/aid-modules", {
                             slotUid: this.cscp.getSlotUid(),
                             moduleName: "aid-modules"
                         });
                     }
-                }
-                const cmdOut = this.executeCommandString(inText);
-                if (cmdOut !== null) {
                     if (st) {
-                        st._aid_modules_cmd_out = cmdOut;
+                        st._aid_fd = {
+                            turn: curTurn,
+                            ownerMod: "aid-modules",
+                            redirects: fd,
+                            allowAiTurn,
+                            toastQueue: fd[0] === "toast" ? [trimmed] : [],
+                            llmQueue: [
+                                ...(fd[0] === "llm" ? [trimmed] : []),
+                                ...(fd[1] === "llm" && cmdOut ? [cmdOut] : [])
+                            ],
+                            flushed: { context: false, output: false }
+                        };
                         st._aid_modules_rerender_cmd = inText;
+                        if (!allowAiTurn) {
+                            st._aid_modules_cmd_out = cmdOut;
+                        }
+                    }
+                    if (fd[0] === "null" || fd[0] === "toast" || fd[0] === "llm") {
+                        return "\u200B";
                     }
                     return inText;
                 }
@@ -1532,9 +1773,41 @@
                 if (st && st._aid_modules_rerender_cmd) {
                     st._aid_modules_saw_context = true;
                 }
-                return [inText, inStop];
+                const pkt = this.cscp && typeof this.cscp.read === "function" ? this.cscp.read() : null;
+                let nextText = this._scrubContextCommands(inText, pkt);
+                if (st && st._aid_fd && st._aid_fd.turn === curTurn && !st._aid_fd.flushed.context && st._aid_fd.llmQueue.length > 0) {
+                    st._aid_fd.flushed.context = true;
+                    const injected = `\n<SYSTEM>\n[Command Output]\n${st._aid_fd.llmQueue.join("\n")}\n</SYSTEM>\n`;
+                    return [`${String(nextText || "")}${injected}`, inStop];
+                }
+                return [nextText, inStop];
             }
             if (phase === "output") {
+                const fdObj = st && st._aid_fd && st._aid_fd.turn === curTurn ? st._aid_fd : null;
+                if (fdObj && fdObj.ownerMod === "aid-modules" && !fdObj.flushed.output) {
+                    fdObj.flushed.output = true;
+                    if (fdObj.toastQueue.length > 0) {
+                        this._routeOutput({ stderr: fdObj.toastQueue.join("\n") }, { 1: "action", 2: "toast", 3: "llm" }, st);
+                    }
+                    let out = st._aid_modules_cmd_out || "";
+                    const rerenderCmd = st._aid_modules_rerender_cmd;
+                    const sawContext = Boolean(st._aid_modules_saw_context);
+                    delete st._aid_modules_cmd_out;
+                    delete st._aid_modules_rerender_cmd;
+                    delete st._aid_modules_saw_context;
+                    if (sawContext && rerenderCmd && !fdObj.allowAiTurn) {
+                        const refreshed = this.executeCommandString(rerenderCmd);
+                        if (refreshed !== null) out = refreshed;
+                    }
+                    if (!fdObj.allowAiTurn) {
+                        const routed = this._routeOutput({ stdout: out }, fdObj.redirects, st);
+                        if (fdObj.redirects[1] === "action") {
+                            return `${routed.actionText.trim()}\n`;
+                        }
+                        return typeof inText === "string" && inText.trim() ? inText : " ";
+                    }
+                    return inText;
+                }
                 if (st && st._aid_modules_cmd_out) {
                     let out = st._aid_modules_cmd_out;
                     const rerenderCmd = st._aid_modules_rerender_cmd;

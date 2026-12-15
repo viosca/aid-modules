@@ -13,6 +13,7 @@ const path = require("path");
 const {
     REGRESSION_PROMPT,
     getRepoBuildMeta,
+    sendTurn,
     sendAndExpect,
     assertCard,
     runSuite
@@ -30,6 +31,13 @@ async function main() {
 
     await runSuite("AID-Modules (AM)", {
         meta,
+        reportPath: path.join(AM_ROOT, "TEST_RESULTS.md"),
+        reportMeta: {
+            unitSuites: [
+                "test_aid_modules.js",
+                "test_cscp.js"
+            ]
+        },
         testbed: {
             key: "am",
             title: "[TEST-Regression] AID-Modules",
@@ -75,6 +83,35 @@ async function main() {
                 c => c.type === "SysConfig" || /CSCP|AID-Modules/i.test(c.title || ""),
                 "Expected AID-Modules CSCP SysConfig card on adventure"
             );
+        });
+
+        await step('/print "Hello AM" (smart default 0>null)', async () => {
+            await sendAndExpect(client, adv, '/print "Hello AM"', /^Hello AM$/m);
+        });
+
+        await step('/printf "HP: %d/%d" 18 20 >toast', async () => {
+            const updated = await sendTurn(client, adv.id, adv.shortId, '/printf "HP: %d/%d" 18 20 >toast');
+            const msg = updated.gameState?.message || "";
+            assert(msg.includes("HP: 18/20"), `Expected 'HP: 18/20' in gameState.message, got: ${msg}`);
+        });
+
+        await step("/aid-modules --version >-toast", async () => {
+            const updated = await sendTurn(client, adv.id, adv.shortId, "/aid-modules --version >-toast");
+            const msg = updated.gameState?.message || "";
+            assert(/aid-modules v/i.test(msg), `Expected 'aid-modules v' in gameState.message, got: ${msg}`);
+        });
+
+        await step('/print "Echoed" >+action (echo + action output)', async () => {
+            const updated = await sendTurn(client, adv.id, adv.shortId, '/print "Echoed" >+action');
+            const joined = (updated.actionWindow || []).slice(-2).map(a => a.text || "").join("\n");
+            assert(/\/print\s+"Echoed"\s+>\+action/i.test(joined), `Expected echoed command in actionWindow, got: ${joined}`);
+            assert(/Echoed/.test(joined), `Expected 'Echoed' in actionWindow, got: ${joined}`);
+        });
+
+        await step('Say mode: /printf "Say: %s" "ok" >-toast', async () => {
+            const updated = await sendTurn(client, adv.id, adv.shortId, '/printf "Say: %s" "ok" >-toast', "say");
+            const msg = updated.gameState?.message || "";
+            assert(msg.includes("Say: ok"), `Expected 'Say: ok' in gameState.message, got: ${msg}`);
         });
 
         console.log("\n  ✔ AID-Modules pre-publish regression PASSED!");

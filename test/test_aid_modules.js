@@ -191,6 +191,71 @@ console.log("=================================================================="
     console.log("   ✔ Standalone authoring prefix unwrapping & -i/-you recovery verified");
 }
 
+// 11. Option 2 Context Command Scrubbing
+{
+    globalThis.state = {};
+    globalThis.info = { actionCount: 42 };
+    globalThis.history = [];
+    globalThis.storyCards = [];
+    const reg = AID;
+    reg.register({
+        name: "stats-mod",
+        version: "1.0.0",
+        prefix: "/stats",
+        aliases: ["/st"],
+        scrubPatterns: ["\\[STATS\\][^\\n]*(?:\\n  [^\\n]*)*"]
+    });
+    reg.register({
+        name: "narrate-mod",
+        version: "1.0.0",
+        prefix: "/narrate",
+        scrubInContext: false
+    });
+
+    const sampleContext = [
+        "Recent Story:",
+        "> You enter the tavern.",
+        '> You say "/aid-modules -v"',
+        "📦 AI Dungeon Modules (2 active):",
+        "  • aid-modules v1.2.1",
+        "  • stats-mod v1.0.0",
+        "> /print hello",
+        '> You say "/printf %s hi"',
+        "> /stats show",
+        "[STATS] HP: 18/20",
+        "  MP: 10/10",
+        "> /st",
+        '> You say "/narrate the wind howls"',
+        "> You examine the /printer on the desk."
+    ].join("\n");
+
+    const [scrubbed] = reg.hook("context", sampleContext, false);
+    assert(scrubbed.includes("> You enter the tavern."), "Should preserve normal story prose");
+    assert(scrubbed.includes('/narrate the wind howls'), "Should preserve commands with scrubInContext: false");
+    assert(scrubbed.includes("/printer on the desk"), "Should not scrub partial prefix matches like /printer");
+    assert(!scrubbed.includes("/aid-modules"), "Should scrub /aid-modules");
+    assert(!scrubbed.includes("📦 AI Dungeon Modules"), "Should scrub AM report banner");
+    assert(!scrubbed.includes("/print hello"), "Should scrub /print");
+    assert(!scrubbed.includes("/printf"), "Should scrub /printf");
+    assert(!scrubbed.includes("/stats show"), "Should scrub registered prefix /stats");
+    assert(!scrubbed.includes("[STATS] HP: 18/20"), "Should scrub custom scrubPatterns");
+    assert(!scrubbed.includes("/st"), "Should scrub registered alias /st");
+
+    // Verify >llm injection on the current turn is appended AFTER scrubbing
+    globalThis.state._aid_fd = {
+        turn: 42,
+        ownerMod: "aid-modules",
+        llmQueue: ["Remember the secret door."],
+        toastQueue: [],
+        flushed: { context: false, output: false }
+    };
+    const [withLlm] = reg.hook("context", '> You say "/print >llm Remember the secret door."', false);
+    assert(!withLlm.includes("/print >llm"), "Should scrub the /print command itself");
+    assert(withLlm.includes("Remember the secret door."), "Should preserve >llm output injected after scrubbing");
+
+    console.log("   ✔ Option 2 context command scrubbing & >llm preservation verified");
+}
+
 console.log("==================================================================");
 console.log("  🎉 ALL AID-Modules TESTS PASSED (100% SUCCESS)");
 console.log("==================================================================");

@@ -1,12 +1,24 @@
-# AID-Modules — Test Results
+# AID-Modules (AM) — Test Results
 
-Latest verified test run:
+- **Status:** PASS
+- **Timestamp:** `2026-12-15T16:48:54.797Z` (started `2026-12-15T16:47:21.721Z`)
+- **Version:** `v1.2.1` | **Branch:** `feat/fd-redirection` | **Git:** `f629876`
+- **Build:** 2026-12-15 16:47:16 UTC
+- **Runtime:** aid-modules v1.2.0 (f629876) [2026-12-15 16:47:16 UTC] {slot-drs6tb}
+- **Draft Testbed:** Scenario `9UXfQMk_kN2K` / Adventure `CLetPiMf8AM0`
 
-- **Version:** `v1.2.1` (`d712cf9`)
-- **Timestamp:** `2026-12-13T06:40:52Z`
+## Unit Suites
+- test_aid_modules.js
+- test_cscp.js
 
-## Automated Unit & CSCP Suites (`npm test`) — PASS (100%)
-- ✔ Module registration, SemVer range matching, upgrade precedence, and `globalThis.AID_MODULES` backward compatibility
-- ✔ `AID.require()`, `AID.report()`, and event bus (`register`/`unregister`)
-- ✔ `/aid-modules` & `/aid-module` CLI unwrapping (Say-mode quotes, `-?` flag, 3rd-person/authoring normalization)
-- ✔ CSCP v1.2 Variation-Selector DLL export, turn arbitration, and `SysConfig` reconciler
+## Live Regression Checks
+- ✔ /aid-modules -v
+- ✔ /aid-modules -d
+- ✔ /aid-modules -h
+- ✔ continue prose passthrough
+- ✔ CSCP SysConfig card present
+- ✔ /print "Hello AM" (smart default 0>null)
+- ✔ /printf "HP: %d/%d" 18 20 >toast
+- ✔ /aid-modules --version >-toast
+- ✔ /print "Echoed" >+action (echo + action output)
+- ✔ Say mode: /printf "Say: %s" "ok" >-toast
