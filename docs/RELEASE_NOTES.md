@@ -86,7 +86,8 @@ v1.2.1 — /print & /printf, FD Redirections, Context Scrubbing & CSCP Interop
 • **Automatic `onModelContext` Command Scrubbing:** Strips `/aid-modules`, `/print`, `/printf`, AM banners, and registered modules' `prefix`/`aliases` from `Recent Story:` so slash commands never leak to the LLM on `continue`.
 • **Generic CSCP `spec.interop`:** Supports `turnHold` and `foreignPatterns` for 3rd-party scripts + a new porting guide (`docs/MODULE_INTEROP_HOWTO.md`).
 
-🔗 **GitHub:** https://github.com/viosca/aid-modules
+🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/jHwEbn7_bYGC>
+🔗 **GitHub:** <https://github.com/viosca/aid-modules>
 ```
 
 ---

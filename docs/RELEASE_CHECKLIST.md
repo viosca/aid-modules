@@ -21,7 +21,7 @@ Use this checklist before every release across **AID-Getopt**, **AID-Modules**, 
 - [ ] Generate/update `docs/RELEASE_NOTES.md` in each repo containing fenced code blocks (for one-click copying) of:
   1. Scenario Title, Scenario Short Description & Scenario Markdown Description (Full)
   2. AI Dungeon Publish Modal `updateTier`, Update Title & Update Body
-  3. Discord Announcement (< 2,000 chars)
+  3. Discord Announcement (< 2,000 chars, with AID scenario/script & GitHub links wrapped in `<...>` to suppress image embeds)
   4. Reddit Post Title & Body
 - [ ] Ensure `TEST_RESULTS.md` reflects the latest passing unit + live runs.
 - [ ] Commit all build artifacts and doc updates cleanly on `main`.
