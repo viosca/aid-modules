@@ -176,6 +176,9 @@ if (cscp && typeof cscp.announce === "function") {
 | **`commands`** | `string[]` | No | Full list of commands handled by this slot (`["/quest", "/journal"]`). |
 | **`description`** | `string` | No | Full description for developer diagnostics. |
 | **`helpSummary`** | `string` | No | Concise single-line summary for user-facing `/help` directories. |
+| **`interop`** | `object` | No | Generic cross-slot interop metadata: `{ turnHold?: number, foreignPatterns?: string[] }` (max 16 patterns, `<= 160` chars each). |
+| **`scrubInContext`** | `boolean` | No | Defaults to `true`. Set `false` to opt out of automatic `onModelContext` slash-command scrubbing for this module's `prefix`/`aliases`. |
+| **`scrubPatterns`** | `string[]` | No | Optional regex pattern strings (max 8, `<= 160` chars each) for multi-line command output banners to scrub in `onModelContext`. |
 
 ---
 

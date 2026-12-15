@@ -2,6 +2,13 @@
 
 All notable changes to **AID-Modules** are documented in this file.
 
+## [Unreleased]
+### Added
+- **Shell FD Redirections & Utilities:** Added `/print`, `/printf`, and FD redirection support (`0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`) on `/aid-modules` (`f629876`).
+- **Generic CSCP `spec.interop`:** Added `turnHold` and `foreignPatterns` in CSCP `announce()` and compact DLL client (`e019cac`).
+- **`onModelContext` Command Scrubbing:** Automatically scrubs `/aid-modules`, `/print`, `/printf`, AM banners, and registered modules' `prefix`/`aliases` (with `scrubInContext: false` opt-out and `scrubPatterns`) from `onModelContext` `text` (`c64c7da`).
+- **Docs:** Added [`docs/MODULE_INTEROP_HOWTO.md`](docs/MODULE_INTEROP_HOWTO.md) (`e3007ab`).
+
 ## [1.2.1] — 2026-12-13
 ### Changed
 - Migrated unit tests to `aid-testlib/unit` (`^0.1.0`) and added live draft regression runner (`test/live/run.js`).

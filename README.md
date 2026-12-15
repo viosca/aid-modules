@@ -151,6 +151,13 @@ console.log(AID.report({ verbose: true }));
 ### `AID.slashCommand(app)`
 Automatically binds a collision-proof `/aid-modules` (alias `/aid-module`) slash command to an [`aid-getopt`](https://github.com/viosca/aid-getopt) command router!
 
+### Built-in `/print`, `/printf`, FD Redirection & Context Scrubbing
+When `AID-Modules` runs in the waterfall:
+- **`/print` & `/printf`:** Shell utilities with smart-default `0>null` echo suppression (`>+action` echoes the command first, `>-toast` routes to toast silently, `>llm` injects into `onModelContext`).
+- **FD Redirections on `/aid-modules`:** Supports `0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`, etc.
+- **Automatic `onModelContext` Command Scrubbing:** Strips prior `/aid-modules`, `/aid-module`, `/print`, `/printf`, AM report banners, and all registered modules' `prefix`/`aliases` command lines from `text` so they do not leak into future `continue` LLM prompts. Modules can opt out with `scrubInContext: false` or supply `scrubPatterns` in `register(spec)` / `cscp.announce()`.
+- **3rd-Party Porting Guide:** See **[`docs/MODULE_INTEROP_HOWTO.md`](docs/MODULE_INTEROP_HOWTO.md)** for `spec.interop` (`turnHold`, `foreignPatterns`) and FD redirection integration.
+
 ---
 
 ## 📜 Specifications
