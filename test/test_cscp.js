@@ -665,6 +665,52 @@ console.log("\n--- Part 11: FD Redirections (0>null, >toast, >llm) ---");
     console.log("   ✔ AID-Modules FD redirections (0>null, >toast, >llm) verified");
 }
 
+// ----------------------------------------------------------------------------
+// Part 12: /print, /printf, Smart Default, and >+ / >- Shortcuts
+// ----------------------------------------------------------------------------
+console.log("\n--- Part 12: /print, /printf, and >+ / >- Shortcuts ---");
+{
+    const amCode = fs.readFileSync(LIB_MODULES_PATH, "utf8");
+    const cardsP = [];
+    const infoP = { actionCount: 40 };
+    const histP = [{ text: "Turn 40", type: "story" }];
+    const stP = {};
+    const slotP = createSlotVM(cardsP, infoP, histP, stP);
+    vm.runInContext(amCode, slotP.ctx);
+
+    // 1. Smart default: /print suppresses echo (0>null) and outputs text to action
+    const in1 = slotP.sandbox.AID.hook("input", '/print "The door creaks open."');
+    assert.strictEqual(in1, "\u200B", "/print smart default must suppress command echo");
+    const out1 = slotP.sandbox.AID.hook("output", " ");
+    assert.strictEqual(out1.trim(), "The door creaks open.");
+
+    // 2. /printf formatting + >toast (smart default 0>null)
+    infoP.actionCount = 41;
+    stP.message = "";
+    const in2 = slotP.sandbox.AID.hook("input", '/printf "HP: %d/%d (%s)" 18 20 "Poisoned" >toast');
+    assert.strictEqual(in2, "\u200B");
+    const out2 = slotP.sandbox.AID.hook("output", "Story continues.");
+    assert.strictEqual(out2, "Story continues.");
+    assert.strictEqual(stP.message, "HP: 18/20 (Poisoned)");
+
+    // 3. >+action echoes original command AND outputs result
+    infoP.actionCount = 42;
+    const rawCmd = '/printf "Roll: %d" 17 >+action';
+    const in3 = slotP.sandbox.AID.hook("input", rawCmd);
+    assert.strictEqual(in3, rawCmd, ">+action must echo original input command");
+    const out3 = slotP.sandbox.AID.hook("output", " ");
+    assert.strictEqual(out3.trim(), "Roll: 17");
+
+    // 4. >-toast on /aid-modules suppresses echo & sends to toast
+    infoP.actionCount = 43;
+    stP.message = "";
+    const in4 = slotP.sandbox.AID.hook("input", "/aid-modules --version >-toast");
+    assert.strictEqual(in4, "\u200B", ">-toast must suppress echo");
+    slotP.sandbox.AID.hook("output", "Prose.");
+    assert(stP.message && stP.message.includes("aid-modules v"), ">-toast must deliver to state.message");
+    console.log("   ✔ /print, /printf, smart default, and >+ / >- shortcuts verified");
+}
+
 console.log("==================================================================");
 console.log("  🎉 ALL CSCP SERVER & CLIENT TESTS PASSED (100% SUCCESS)");
 console.log("==================================================================");

@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.2.1)
 //
-//   Build Generation: 2026-12-15 06:42:19 UTC
-//   Git Commit:       e019cac
+//   Build Generation: 2026-12-15 07:10:57 UTC
+//   Git Commit:       591abc0
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -62,8 +62,8 @@
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "e019cac";
-    const BUILD_TIME = "2026-12-15 06:42:19 UTC";
+    const GIT_HASH = "591abc0";
+    const BUILD_TIME = "2026-12-15 07:10:57 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -1089,8 +1089,8 @@
     "use strict";
 
     const VERSION = "1.2.0";
-    const GIT_HASH = "e019cac";
-    const BUILD_TIME = "2026-12-15 06:42:19 UTC";
+    const GIT_HASH = "591abc0";
+    const BUILD_TIME = "2026-12-15 07:10:57 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -1448,10 +1448,16 @@
             };
             const rSingle = /^([0-3])?>(&[0-3]|action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
             const rBoth = /^&>(action|toast|llm|ai|ctx|null|none|\/dev\/null)$/i;
+            const rEcho = /^>([+-])(action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
             const toks = rawInput.match(/"[^"]*"|'[^']*'|[^\s]+/g) || [];
             const kept = [];
             for (const t of toks) {
                 if (!(t.startsWith('"') || t.startsWith("'"))) {
+                    const me = rEcho.exec(t);
+                    if (me) {
+                        const dest = normDest(me[2]);
+                        if (dest) { redirects[0] = me[1] === "-" ? "null" : "action"; redirects[1] = dest; continue; }
+                    }
                     const mb = rBoth.exec(t);
                     if (mb) {
                         const dest = normDest(mb[1]);
@@ -1503,12 +1509,69 @@
             return { actionText, toastText, llmText };
         }
 
+        _tokenizeShellArgs(rawStr) {
+            const out = [];
+            const re = /"((?:\\.|[^"])*)"|'((?:\\.|[^'])*)'|(\S+)/g;
+            let m;
+            while ((m = re.exec(String(rawStr || ""))) !== null) {
+                if (m[1] !== undefined) out.push(m[1].replace(/\\"/g, '"'));
+                else if (m[2] !== undefined) out.push(m[2].replace(/\\'/g, "'"));
+                else out.push(m[3]);
+            }
+            return out;
+        }
+
+        _formatPrintf(fmt, args = []) {
+            if (typeof globalThis !== "undefined" && globalThis.AIDGetopt && typeof globalThis.AIDGetopt.formatPrintf === "function") {
+                return globalThis.AIDGetopt.formatPrintf(fmt, args);
+            }
+            const unescaped = String(fmt ?? "")
+                .replace(/\\n/g, "\n")
+                .replace(/\\t/g, "\t")
+                .replace(/\\r/g, "\r")
+                .replace(/\\\\/g, "\\");
+            let idx = 0;
+            return unescaped.replace(/%(%|[-+0 ]?\d*(?:\.\d+)?[sdfi])/g, (m, spec) => {
+                if (spec === "%") return "%";
+                const arg = idx < args.length ? args[idx++] : "";
+                const type = spec.slice(-1);
+                if (type === "d" || type === "i") {
+                    const n = parseInt(arg, 10);
+                    return Number.isFinite(n) ? String(n) : "0";
+                }
+                if (type === "f") {
+                    const n = parseFloat(arg);
+                    if (!Number.isFinite(n)) return "0";
+                    const pm = spec.match(/\.(\d+)f$/);
+                    return pm ? n.toFixed(Number(pm[1])) : String(n);
+                }
+                return String(arg ?? "");
+            });
+        }
+
         /**
-         * Handles standalone `/aid-modules` commands with FD redirection metadata.
+         * Handles standalone `/aid-modules`, `/print`, and `/printf` commands with FD redirection metadata.
          */
         _executeCommandWithFd(rawInput) {
             if (typeof rawInput !== "string") return null;
             const trimmed = this._unwrapCommandInput(rawInput);
+
+            const printMatch = trimmed.match(/^\/(printf?)(?:\s+([\s\S]*)|$)/i);
+            if (printMatch) {
+                const isFmt = printMatch[1].toLowerCase() === "printf";
+                const rest = printMatch[2] || "";
+                const redir = this._parseRedirections(rest);
+                // Smart default for /print and /printf: suppress command echo unless explicitly >+... or 0>action
+                if (redir.redirects[0] === "default") {
+                    redir.redirects[0] = "null";
+                }
+                const args = this._tokenizeShellArgs(redir.cleanArgs);
+                const output = isFmt
+                    ? this._formatPrintf(args[0] ?? "", args.slice(1))
+                    : args.join(" ").replace(/\\n/g, "\n").replace(/\\t/g, "\t");
+                return { output, fd: redir.redirects, trimmed };
+            }
+
             if (!/^\/aid-modules?(?:\s|$)/i.test(trimmed)) return null;
 
             const rest = trimmed.replace(/^\/aid-modules?\s*/i, "");
