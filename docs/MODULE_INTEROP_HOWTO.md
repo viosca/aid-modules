@@ -43,10 +43,13 @@ if (cscp && typeof cscp.announce === "function") {
 }
 ```
 
-**What `spec.interop` gives you automatically (zero changes in `IE` or `EC`):**
+**What `spec.interop` & command registration give you automatically (zero changes in `IE` or `EC`):**
 - `IE` and `EC` both run `cscp-interop` via their generic `InteropPort`:
   - `turnHold === curTurn` pauses `IE` thought prompting and `EC` spontaneous card generation/compression.
   - `foreignPatterns` preserves matching lines verbatim in `onOutput` and prevents `EC` from scanning matching Story Cards as entities.
+- `AID-Modules` automatically scrubs registered `prefix` and `aliases` command lines from `onModelContext` `text` so prior slash commands don't leak to the story LLM on `continue` turns.
+  - Set `scrubInContext: false` on `register(spec)` / `cscp.announce(spec)` if your command should remain visible to the LLM.
+  - Optionally pass `scrubPatterns: ["..."]` (array of regex strings, max 8) to also scrub multi-line output banners if echoed into story history.
 
 ### Step 2: Respect Turn Arbitration
 Before running your own `onModelContext` injection or `onOutput` text mutation:

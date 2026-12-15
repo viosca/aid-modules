@@ -191,6 +191,10 @@
                 repository: spec.repository ? String(spec.repository).trim() : null,
                 prefix: spec.prefix ? String(spec.prefix).trim() : null,
                 aliases: Array.isArray(spec.aliases) ? spec.aliases.map(String) : [],
+                scrubInContext: spec.scrubInContext !== false,
+                scrubPatterns: Array.isArray(spec.scrubPatterns)
+                    ? spec.scrubPatterns.filter(x => typeof x === "string" && x && x.length <= 160).slice(0, 8)
+                    : [],
                 configCards: Array.isArray(spec.configCards) ? spec.configCards.map(String) : [],
                 helpSummary: spec.helpSummary ? String(spec.helpSummary).trim() : null,
                 help: (typeof spec.help === "function" || typeof spec.help === "string") ? spec.help : null,
@@ -225,6 +229,8 @@
                     repository: record.repository,
                     prefix: record.prefix,
                     aliases: record.aliases,
+                    scrubInContext: record.scrubInContext,
+                    scrubPatterns: record.scrubPatterns,
                     helpSummary: record.helpSummary,
                     diagText: typeof record.diag === "function" ? record.diag() : `${record.name} v${record.version}`
                 };
@@ -591,6 +597,63 @@
             return this.report({ verbose: Boolean(flags.verbose || flags.info || flags.cscp) });
         }
 
+        _scrubContextCommands(text, packet) {
+            if (typeof text !== "string" || !text) return text;
+            const cmds = new Set(["/aid-modules", "/aid-module", "/print", "/printf"]);
+            const customPatterns = [];
+            const collectMod = (mod) => {
+                if (!mod || typeof mod !== "object" || mod.scrubInContext === false) return;
+                const list = [];
+                if (mod.prefix) list.push(mod.prefix);
+                if (Array.isArray(mod.aliases)) list.push(...mod.aliases);
+                if (Array.isArray(mod.commands)) list.push(...mod.commands);
+                for (const raw of list) {
+                    const c = String(raw || "").trim().toLowerCase();
+                    if (c.startsWith("/") && c.length > 1) cmds.add(c);
+                }
+                if (Array.isArray(mod.scrubPatterns)) {
+                    for (const p of mod.scrubPatterns.slice(0, 8)) {
+                        if (typeof p === "string" && p && p.length <= 160 && !customPatterns.includes(p)) {
+                            customPatterns.push(p);
+                        }
+                    }
+                }
+            };
+            for (const mod of this.modules.values()) collectMod(mod);
+            if (packet && packet.modules && typeof packet.modules === "object") {
+                for (const mod of Object.values(packet.modules)) collectMod(mod);
+            }
+
+            let out = text;
+            let changed = false;
+            if (cmds.size > 0) {
+                const escaped = Array.from(cmds)
+                    .sort((a, b) => b.length - a.length)
+                    .map(c => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+                const cmdAlt = escaped.join("|");
+                const lineRe = new RegExp(`(?:^|\\n)(?:>[^\\n]*?\\s|>\\s*)?"?(?:${cmdAlt})(?=\\s|$|[."'!?,;:])[^\\n]*(?:\\n[\\u200B-\\u200D]+)?`, "gi");
+                const next = out.replace(lineRe, "\n");
+                if (next !== out) { out = next; changed = true; }
+            }
+
+            const amBannerRe = /(?:^|\n)(?:>>>\s*)?(?:  )?📦 (?:AI Dungeon Modules \([^)]*\):[^\n]*(?:\n(?:  |    |• )[^\n]*)*|AID-Modules & CSCP Command Reference(?:\n(?:  |Usage:|Aliases:)[^\n]*)*|aid-modules v[^\n]*|\[AID-Modules CSCP\]:[^\n]*)/g;
+            const afterBanner = out.replace(amBannerRe, "\n");
+            if (afterBanner !== out) { out = afterBanner; changed = true; }
+
+            for (const pat of customPatterns) {
+                try {
+                    const re = new RegExp(pat, "gm");
+                    const afterCustom = out.replace(re, "\n");
+                    if (afterCustom !== out) { out = afterCustom; changed = true; }
+                } catch (_) {}
+            }
+
+            if (changed) {
+                out = out.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+            }
+            return out;
+        }
+
         hook(phase, inText, inStop) {
             this.sync(phase);
             const st = getState();
@@ -644,12 +707,14 @@
                 if (st && st._aid_modules_rerender_cmd) {
                     st._aid_modules_saw_context = true;
                 }
+                const pkt = this.cscp && typeof this.cscp.read === "function" ? this.cscp.read() : null;
+                let nextText = this._scrubContextCommands(inText, pkt);
                 if (st && st._aid_fd && st._aid_fd.turn === curTurn && !st._aid_fd.flushed.context && st._aid_fd.llmQueue.length > 0) {
                     st._aid_fd.flushed.context = true;
                     const injected = `\n<SYSTEM>\n[Command Output]\n${st._aid_fd.llmQueue.join("\n")}\n</SYSTEM>\n`;
-                    return [`${String(inText || "")}${injected}`, inStop];
+                    return [`${String(nextText || "")}${injected}`, inStop];
                 }
-                return [inText, inStop];
+                return [nextText, inStop];
             }
             if (phase === "output") {
                 const fdObj = st && st._aid_fd && st._aid_fd.turn === curTurn ? st._aid_fd : null;
