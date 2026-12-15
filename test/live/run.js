@@ -101,6 +101,19 @@ async function main() {
             assert(/aid-modules v/i.test(msg), `Expected 'aid-modules v' in gameState.message, got: ${msg}`);
         });
 
+        await step('/print "Echoed" >+action (echo + action output)', async () => {
+            const updated = await sendTurn(client, adv.id, adv.shortId, '/print "Echoed" >+action');
+            const joined = (updated.actionWindow || []).slice(-2).map(a => a.text || "").join("\n");
+            assert(/\/print\s+"Echoed"\s+>\+action/i.test(joined), `Expected echoed command in actionWindow, got: ${joined}`);
+            assert(/Echoed/.test(joined), `Expected 'Echoed' in actionWindow, got: ${joined}`);
+        });
+
+        await step('Say mode: /printf "Say: %s" "ok" >-toast', async () => {
+            const updated = await sendTurn(client, adv.id, adv.shortId, '/printf "Say: %s" "ok" >-toast', "say");
+            const msg = updated.gameState?.message || "";
+            assert(msg.includes("Say: ok"), `Expected 'Say: ok' in gameState.message, got: ${msg}`);
+        });
+
         console.log("\n  ✔ AID-Modules pre-publish regression PASSED!");
     });
 }
