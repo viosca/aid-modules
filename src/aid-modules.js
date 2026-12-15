@@ -29,7 +29,7 @@
 })(typeof globalThis !== "undefined" ? globalThis : this, function(cscpInstance) {
     "use strict";
 
-    const VERSION = "1.2.0";
+    const VERSION = "1.2.1";
     const GIT_HASH = "dev";
     const BUILD_TIME = "dev";
 

@@ -1,8 +1,8 @@
 ---
 title: "AID-Modules"
-short_description: "Standard module registry, runtime discovery, and dependency management for AI Dungeon scripts (v1.2.0)"
+short_description: "Standard module registry, CSCP v1.2 cross-slot turn arbitration, /print & /printf, FD redirections, and onModelContext command scrubbing (v1.2.1)"
 tags: ["utility", "script", "library", "ams", "cscp", "modules"]
-version: "1.2.0"
+version: "1.2.1"
 ---
 
 # AID-Modules 📦

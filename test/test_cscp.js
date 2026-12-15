@@ -123,7 +123,7 @@ const createSlotVM = (storyCards, info, history, state) =>
     assert.strictEqual(dedCard.type, "SysConfig", "Dedicated System Modules card must use type SysConfig");
     assert(CSCPClient.hasStamp(dedCard.keys), "Dedicated card keys must hold the zero-width CSCP stamp");
     assert(dedCard.entry.includes("Active Script Slots (3 detected)"), "Dashboard entry must list all 3 slots");
-    assert(dedCard.entry.includes("aid-modules v1.2.0"), "Dashboard must show Slot 1 aid-modules");
+    assert(dedCard.entry.includes("aid-modules v1.2.1"), "Dashboard must show Slot 1 aid-modules");
     assert(dedCard.entry.includes("weather-engine v2.1.0 -> /weather, /wt"), "Dashboard must show Slot 2 weather-engine");
     assert(dedCard.entry.includes("quest-journal v1.4.2 -> /quest"), "Dashboard must show Slot 3 quest-journal");
     assert(dedCard.entry.includes("Status: Healthy (0 collisions)"), "Dashboard must report 0 collisions");
