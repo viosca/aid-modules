@@ -371,15 +371,90 @@
             return str;
         }
 
+        _parseRedirections(rawInput) {
+            if (typeof globalThis !== "undefined" && globalThis.AIDGetopt && typeof globalThis.AIDGetopt.parseRedirections === "function") {
+                return globalThis.AIDGetopt.parseRedirections(rawInput);
+            }
+            const redirects = { 0: "default", 1: "action", 2: "toast", 3: "llm" };
+            if (typeof rawInput !== "string" || !rawInput.includes(">")) {
+                return { cleanArgs: typeof rawInput === "string" ? rawInput : "", redirects };
+            }
+            const normDest = d => {
+                const s = String(d || "").toLowerCase();
+                if (s === "action" || s === "out") return "action";
+                if (s === "toast" || s === "err") return "toast";
+                if (s === "llm" || s === "ai" || s === "ctx") return "llm";
+                if (s === "null" || s === "none" || s === "/dev/null") return "null";
+                return null;
+            };
+            const rSingle = /^([0-3])?>(&[0-3]|action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
+            const rBoth = /^&>(action|toast|llm|ai|ctx|null|none|\/dev\/null)$/i;
+            const toks = rawInput.match(/"[^"]*"|'[^']*'|[^\s]+/g) || [];
+            const kept = [];
+            for (const t of toks) {
+                if (!(t.startsWith('"') || t.startsWith("'"))) {
+                    const mb = rBoth.exec(t);
+                    if (mb) {
+                        const dest = normDest(mb[1]);
+                        if (dest) { redirects[1] = dest; redirects[2] = dest; continue; }
+                    }
+                    const ms = rSingle.exec(t);
+                    if (ms) {
+                        const src = ms[1] !== undefined ? Number(ms[1]) : 1;
+                        const rhs = ms[2];
+                        const dest = rhs.startsWith("&")
+                            ? (redirects[Number(rhs.slice(1))] === "default" ? "action" : redirects[Number(rhs.slice(1))])
+                            : normDest(rhs);
+                        if (dest) { redirects[src] = dest; continue; }
+                    }
+                }
+                kept.push(t);
+            }
+            return { cleanArgs: kept.join(" "), redirects };
+        }
+
+        _routeOutput(streams, fd, st) {
+            const inf = typeof info !== "undefined" ? info : globalThis.info;
+            if (typeof globalThis !== "undefined" && globalThis.AIDGetopt && typeof globalThis.AIDGetopt.routeOutput === "function") {
+                return globalThis.AIDGetopt.routeOutput(streams, fd, { state: st, info: inf });
+            }
+            const r = { 1: fd[1] || "action", 2: fd[2] || "toast", 3: fd[3] || "llm" };
+            const buckets = { action: [], toast: [], llm: [] };
+            const push = (dest, val) => {
+                if (typeof val !== "string" || !val.trim() || dest === "null") return;
+                if (buckets[dest]) buckets[dest].push(val.trim());
+            };
+            push(r[1], streams.stdout);
+            push(r[2], streams.stderr);
+            push(r[3], streams.llm);
+            const actionText = buckets.action.join("\n");
+            const toastText = buckets.toast.join("\n");
+            const llmText = buckets.llm.join("\n");
+            if (toastText && st && typeof st === "object") {
+                const turn = Number.isInteger(inf?.actionCount) ? inf.actionCount : -1;
+                const same = st._aid_toast_turn === turn && typeof st.message === "string" && st.message.trim() !== "";
+                const combined = same ? `${st.message.trimEnd()}\n${toastText}` : toastText;
+                st.message = combined.length > 1000 ? `${combined.slice(0, 997)}...` : combined;
+                st._aid_toast_turn = turn;
+                st._aid_toast_last = st.message;
+            }
+            if (llmText && st && st._aid_fd && Array.isArray(st._aid_fd.llmQueue)) {
+                st._aid_fd.llmQueue.push(llmText);
+            }
+            return { actionText, toastText, llmText };
+        }
+
         /**
-         * Handles standalone `/aid-modules` commands when AID-Modules runs in its own slot.
+         * Handles standalone `/aid-modules` commands with FD redirection metadata.
          */
-        executeCommandString(rawInput) {
+        _executeCommandWithFd(rawInput) {
             if (typeof rawInput !== "string") return null;
             const trimmed = this._unwrapCommandInput(rawInput);
             if (!/^\/aid-modules?(?:\s|$)/i.test(trimmed)) return null;
 
-            const tokens = trimmed.split(/\s+/).slice(1);
+            const rest = trimmed.replace(/^\/aid-modules?\s*/i, "");
+            const redir = this._parseRedirections(rest);
+            const tokens = redir.cleanArgs.split(/\s+/).filter(Boolean);
             const flags = { verbose: false, info: false, cscp: false, version: false, help: false, "card-mode": "" };
             const operands = [];
 
@@ -400,7 +475,19 @@
                 }
             }
 
-            return this._runCliAction(flags, operands);
+            return {
+                output: this._runCliAction(flags, operands),
+                fd: redir.redirects,
+                trimmed
+            };
+        }
+
+        /**
+         * Handles standalone `/aid-modules` commands when AID-Modules runs in its own slot.
+         */
+        executeCommandString(rawInput) {
+            const res = this._executeCommandWithFd(rawInput);
+            return res ? res.output : null;
         }
 
         _runCliAction(flags, operands) {
@@ -444,26 +531,47 @@
         hook(phase, inText, inStop) {
             this.sync(phase);
             const st = getState();
+            const inf = typeof info !== "undefined" ? info : globalThis.info;
+            const curTurn = Number.isInteger(inf?.actionCount) ? inf.actionCount : -1;
             if (phase === "input") {
                 if (st) {
                     delete st._aid_modules_cmd_out;
                     delete st._aid_modules_rerender_cmd;
                     delete st._aid_modules_saw_context;
+                    if (st._aid_fd && (st._aid_fd.turn !== curTurn || curTurn === -1)) {
+                        delete st._aid_fd;
+                    }
                 }
-                if (typeof inText === "string") {
-                    const trimmedCmd = this._unwrapCommandInput(inText);
-                    if (/^\/aid-modules?(?:\s|$)/i.test(trimmedCmd) && this.cscp && typeof this.cscp.claimCommand === "function") {
+                const execRes = this._executeCommandWithFd(inText);
+                if (execRes !== null) {
+                    const { output: cmdOut, fd, trimmed } = execRes;
+                    const allowAiTurn = fd[1] === "llm" || fd[0] === "llm";
+                    if (!allowAiTurn && this.cscp && typeof this.cscp.claimCommand === "function") {
                         this.cscp.claimCommand("/aid-modules", {
                             slotUid: this.cscp.getSlotUid(),
                             moduleName: "aid-modules"
                         });
                     }
-                }
-                const cmdOut = this.executeCommandString(inText);
-                if (cmdOut !== null) {
                     if (st) {
-                        st._aid_modules_cmd_out = cmdOut;
+                        st._aid_fd = {
+                            turn: curTurn,
+                            ownerMod: "aid-modules",
+                            redirects: fd,
+                            allowAiTurn,
+                            toastQueue: fd[0] === "toast" ? [trimmed] : [],
+                            llmQueue: [
+                                ...(fd[0] === "llm" ? [trimmed] : []),
+                                ...(fd[1] === "llm" && cmdOut ? [cmdOut] : [])
+                            ],
+                            flushed: { context: false, output: false }
+                        };
                         st._aid_modules_rerender_cmd = inText;
+                        if (!allowAiTurn) {
+                            st._aid_modules_cmd_out = cmdOut;
+                        }
+                    }
+                    if (fd[0] === "null" || fd[0] === "toast" || fd[0] === "llm") {
+                        return "\u200B";
                     }
                     return inText;
                 }
@@ -473,9 +581,39 @@
                 if (st && st._aid_modules_rerender_cmd) {
                     st._aid_modules_saw_context = true;
                 }
+                if (st && st._aid_fd && st._aid_fd.turn === curTurn && !st._aid_fd.flushed.context && st._aid_fd.llmQueue.length > 0) {
+                    st._aid_fd.flushed.context = true;
+                    const injected = `\n<SYSTEM>\n[Command Output]\n${st._aid_fd.llmQueue.join("\n")}\n</SYSTEM>\n`;
+                    return [`${String(inText || "")}${injected}`, inStop];
+                }
                 return [inText, inStop];
             }
             if (phase === "output") {
+                const fdObj = st && st._aid_fd && st._aid_fd.turn === curTurn ? st._aid_fd : null;
+                if (fdObj && fdObj.ownerMod === "aid-modules" && !fdObj.flushed.output) {
+                    fdObj.flushed.output = true;
+                    if (fdObj.toastQueue.length > 0) {
+                        this._routeOutput({ stderr: fdObj.toastQueue.join("\n") }, { 1: "action", 2: "toast", 3: "llm" }, st);
+                    }
+                    let out = st._aid_modules_cmd_out || "";
+                    const rerenderCmd = st._aid_modules_rerender_cmd;
+                    const sawContext = Boolean(st._aid_modules_saw_context);
+                    delete st._aid_modules_cmd_out;
+                    delete st._aid_modules_rerender_cmd;
+                    delete st._aid_modules_saw_context;
+                    if (sawContext && rerenderCmd && !fdObj.allowAiTurn) {
+                        const refreshed = this.executeCommandString(rerenderCmd);
+                        if (refreshed !== null) out = refreshed;
+                    }
+                    if (!fdObj.allowAiTurn) {
+                        const routed = this._routeOutput({ stdout: out }, fdObj.redirects, st);
+                        if (fdObj.redirects[1] === "action") {
+                            return `${routed.actionText.trim()}\n`;
+                        }
+                        return typeof inText === "string" && inText.trim() ? inText : " ";
+                    }
+                    return inText;
+                }
                 if (st && st._aid_modules_cmd_out) {
                     let out = st._aid_modules_cmd_out;
                     const rerenderCmd = st._aid_modules_rerender_cmd;

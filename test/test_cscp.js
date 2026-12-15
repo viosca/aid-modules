@@ -631,6 +631,40 @@ console.log("\n--- Part 10: Generic CSCP interop metadata (turnHold + foreignPat
     console.log("   ✔ Generic CSCP interop metadata (turnHold + foreignPatterns) verified");
 }
 
+// ----------------------------------------------------------------------------
+// Part 11: FD Redirections in AID-Modules (0>null, >toast, >llm)
+// ----------------------------------------------------------------------------
+console.log("\n--- Part 11: FD Redirections (0>null, >toast, >llm) ---");
+{
+    const amCode = fs.readFileSync(LIB_MODULES_PATH, "utf8");
+    const cardsF = [];
+    const infoF = { actionCount: 30 };
+    const histF = [{ text: "Turn 30", type: "story" }];
+    const stF = {};
+    const slotF = createSlotVM(cardsF, infoF, histF, stF);
+    vm.runInContext(amCode, slotF.ctx);
+
+    // 0>null >toast
+    const in1 = slotF.sandbox.AID.hook("input", "/aid-modules -v 0>null >toast");
+    assert.strictEqual(in1, "\u200B", "0>null must suppress input echo");
+    const [ctx1] = slotF.sandbox.AID.hook("context", "Story text", false);
+    assert.strictEqual(ctx1, "Story text");
+    const out1 = slotF.sandbox.AID.hook("output", "Story reply.");
+    assert.strictEqual(out1, "Story reply.", ">toast must not overwrite story output");
+    assert(stF.message && stF.message.includes("Active AI Dungeon Modules"), ">toast must deliver command output to state.message");
+
+    // >llm
+    infoF.actionCount = 31;
+    stF.message = "";
+    const in2 = slotF.sandbox.AID.hook("input", "/aid-modules --version >llm");
+    assert.strictEqual(in2, "/aid-modules --version >llm");
+    const [ctx2] = slotF.sandbox.AID.hook("context", "Base context", false);
+    assert(ctx2.includes("[Command Output]") && ctx2.includes("aid-modules v"), ">llm must inject command output into onModelContext");
+    const out2 = slotF.sandbox.AID.hook("output", "AI prose continues.");
+    assert.strictEqual(out2, "AI prose continues.", ">llm must let AI prose pass through onOutput");
+    console.log("   ✔ AID-Modules FD redirections (0>null, >toast, >llm) verified");
+}
+
 console.log("==================================================================");
 console.log("  🎉 ALL CSCP SERVER & CLIENT TESTS PASSED (100% SUCCESS)");
 console.log("==================================================================");
