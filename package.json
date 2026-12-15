@@ -10,7 +10,7 @@
   },
   "devDependencies": {
     "aid-connector": "^0.2.0",
-    "aid-testlib": "^0.1.0"
+    "aid-testlib": "^0.2.0"
   },
   "keywords": [
     "ai-dungeon",
@@ -31,5 +31,8 @@
   "bugs": {
     "url": "https://github.com/viosca/aid-modules/issues"
   },
-  "homepage": "https://github.com/viosca/aid-modules#readme"
+  "homepage": "https://github.com/viosca/aid-modules#readme",
+  "dependencies": {
+    "inner-entity": "file:../Inner-Entity"
+  }
 }
