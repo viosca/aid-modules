@@ -217,7 +217,7 @@ console.log("=================================================================="
         "> You enter the tavern.",
         '> You say "/aid-modules -v"',
         "📦 AI Dungeon Modules (2 active):",
-        "  • aid-modules v1.2.1",
+        "  • aid-modules v1.3.0",
         "  • stats-mod v1.0.0",
         "> /print hello",
         '> You say "/printf %s hi"',

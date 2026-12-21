@@ -2,10 +2,10 @@
 //
 //                             USE THIS VERSION
 //
-//                  AID-Modules & CSCP Server (Ver. 1.2.1)
+//                  AID-Modules & CSCP Server (Ver. 1.3.0)
 //
-//   Build Generation: 2026-12-15 17:40:59 UTC
-//   Git Commit:       370bc4e
+//   Build Generation: 2026-12-21 04:01:40 UTC
+//   Git Commit:       057e00a
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -16,6 +16,1221 @@
 //   dynamically load the CSCP client at runtime via loadCSCP()!
 //
 // ============================================================================
+
+// ============================================================================
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.0.0 (841da7c)
+// Built: 2026-12-21 04:01:14 UTC
+// Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
+// ============================================================================
+const AID_STDIO_VERSION = "1.0.0";
+const AID_STDIO_GIT_HASH = "841da7c";
+const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
+
+/**
+ * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
+ *
+ * Ephemeral per-hook roster discovery from `info.characters` and `storyCards`
+ * (`type: "player"` or `{player: true, groups?: ..., aliases?: ...}`).
+ * License: MIT
+ */
+(function (root, factory) {
+    if (typeof module === "object" && module.exports) {
+        module.exports = factory();
+    }
+    root.AIDMp = factory();
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+    "use strict";
+
+    const SYSTEM_CARD_TYPES = new Set(["sysconfig", "systask", "sysdata"]);
+
+    function cleanPlayerName(name) {
+        if (typeof name !== "string") return "";
+        const cleaned = name
+            .replace(/^[^\u200B]*\u200B\s*/, "")
+            .replace(/[\u200B-\u200D]/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+        if (!cleaned || cleaned.toLowerCase() === "you") return "";
+        return cleaned;
+    }
+
+    function extractBraceBlocks(text) {
+        const blocks = [];
+        const s = String(text || "");
+        let i = 0;
+        while (i < s.length) {
+            if (s[i] !== "{") {
+                i++;
+                continue;
+            }
+            let depth = 0;
+            let quote = null;
+            let escaped = false;
+            const start = i;
+            for (; i < s.length; i++) {
+                const ch = s[i];
+                if (escaped) {
+                    escaped = false;
+                    continue;
+                }
+                if (ch === "\\" && quote) {
+                    escaped = true;
+                    continue;
+                }
+                if (quote) {
+                    if (ch === quote) quote = null;
+                    continue;
+                }
+                if (ch === '"' || ch === "'" || ch === "\u201C" || ch === "\u2018") {
+                    quote = ch;
+                    continue;
+                }
+                if (ch === "{") depth++;
+                else if (ch === "}") {
+                    depth--;
+                    if (depth === 0) {
+                        blocks.push(s.slice(start + 1, i));
+                        i++;
+                        break;
+                    }
+                }
+            }
+            if (depth > 0) break;
+        }
+        return blocks;
+    }
+
+    function parsePlayerMeta(description) {
+        const blocks = extractBraceBlocks(description);
+        for (const inner of blocks) {
+            if (!/\bplayer\s*:\s*true\b/i.test(inner)) continue;
+            const meta = { isPlayer: true, groups: [], aliases: [] };
+
+            const groupMatch = inner.match(/\bgroups?\s*:\s*(?:"([^"]*)"|'([^']*)'|\u201C([^\u201D]*)\u201D|([^\n,}]+))/i);
+            const rawGroups = groupMatch ? (groupMatch[1] ?? groupMatch[2] ?? groupMatch[3] ?? groupMatch[4] ?? "") : "";
+            if (rawGroups) {
+                meta.groups = rawGroups
+                    .split(",")
+                    .map(g => g.trim().toLowerCase())
+                    .filter(Boolean);
+            }
+
+            const aliasMatch = inner.match(/\baliases\s*:\s*(?:"([^"]*)"|'([^']*)'|\u201C([^\u201D]*)\u201D|([^\n,}]+))/i);
+            const rawAliases = aliasMatch ? (aliasMatch[1] ?? aliasMatch[2] ?? aliasMatch[3] ?? aliasMatch[4] ?? "") : "";
+            if (rawAliases) {
+                meta.aliases = rawAliases
+                    .split(",")
+                    .map(a => cleanPlayerName(a))
+                    .filter(Boolean);
+            }
+            return meta;
+        }
+        return null;
+    }
+
+    function discoverRoster({ info, storyCards } = {}) {
+        const players = [];
+        const aliasToCanon = Object.create(null);
+        const groups = Object.create(null);
+        let validInfoCharCount = 0;
+
+        function registerPlayer(rawName) {
+            const cleaned = cleanPlayerName(rawName);
+            if (!cleaned) return null;
+            const lower = cleaned.toLowerCase();
+            if (aliasToCanon[lower]) return aliasToCanon[lower];
+            players.push(cleaned);
+            aliasToCanon[lower] = cleaned;
+            return cleaned;
+        }
+
+        if (info && Array.isArray(info.characters)) {
+            for (const entry of info.characters) {
+                const raw = typeof entry === "string" ? entry : (entry && typeof entry.name === "string" ? entry.name : "");
+                const canon = registerPlayer(raw);
+                if (canon) validInfoCharCount++;
+            }
+        }
+        if (info && Array.isArray(info.characterNames)) {
+            for (const raw of info.characterNames) {
+                const canon = registerPlayer(raw);
+                if (canon) validInfoCharCount++;
+            }
+        }
+
+        if (Array.isArray(storyCards)) {
+            for (const card of storyCards) {
+                if (!card || typeof card !== "object") continue;
+                const typeLower = String(card.type || "").trim().toLowerCase();
+                if (SYSTEM_CARD_TYPES.has(typeLower) || typeLower === "brain") continue;
+                if (typeof card.keys === "string" && card.keys.includes('"agent"')) continue;
+
+                const meta = parsePlayerMeta(card.description);
+                const isTypePlayer = typeLower === "player";
+                if (!isTypePlayer && !meta) continue;
+
+                const canon = registerPlayer(String(card.title || ""));
+                if (!canon) continue;
+
+                if (meta) {
+                    for (const grp of meta.groups) {
+                        if (!groups[grp]) groups[grp] = [];
+                        if (!groups[grp].includes(canon)) groups[grp].push(canon);
+                    }
+                    for (const alias of meta.aliases) {
+                        const aLower = alias.toLowerCase();
+                        if (!aliasToCanon[aLower]) aliasToCanon[aLower] = canon;
+                    }
+                }
+            }
+        }
+
+        return {
+            players,
+            aliasToCanon,
+            groups,
+            isMultiplayer: validInfoCharCount > 0 || players.length > 1
+        };
+    }
+
+    function resolveToastTargets(rawTargets, roster, actor) {
+        if (!Array.isArray(rawTargets) || rawTargets.length === 0) {
+            return null;
+        }
+        const resolved = [];
+        const seen = new Set();
+        const r = roster || { players: [], aliasToCanon: Object.create(null), groups: Object.create(null) };
+
+        function addTarget(name) {
+            const cleaned = cleanPlayerName(name);
+            if (!cleaned) return;
+            const lower = cleaned.toLowerCase();
+            if (seen.has(lower)) return;
+            seen.add(lower);
+            resolved.push(cleaned);
+        }
+
+        for (const raw of rawTargets) {
+            const tok = cleanPlayerName(String(raw || ""));
+            if (!tok) continue;
+            const lower = tok.toLowerCase();
+            if (lower === "all") return null;
+            if (lower === "self" || lower === "me") {
+                if (actor) addTarget(r.aliasToCanon[actor.toLowerCase()] || actor);
+                continue;
+            }
+            if (r.groups && Array.isArray(r.groups[lower])) {
+                for (const member of r.groups[lower]) addTarget(member);
+                continue;
+            }
+            if (r.aliasToCanon && r.aliasToCanon[lower]) {
+                addTarget(r.aliasToCanon[lower]);
+                continue;
+            }
+            addTarget(tok);
+        }
+
+        return resolved;
+    }
+
+    function isPlayerCharacter(name, roster) {
+        const cleaned = cleanPlayerName(name);
+        if (!cleaned || !roster || !roster.aliasToCanon) return false;
+        return Boolean(roster.aliasToCanon[cleaned.toLowerCase()]);
+    }
+
+    return {
+        cleanPlayerName,
+        discoverRoster,
+        resolveToastTargets,
+        isPlayerCharacter
+    };
+});
+
+/**
+ * AID-Stdio — Shared Unix-Style FD 0-4 I/O Redirection, Story Card Routing & Toast Library
+ *
+ * Centralizes command unwrapping, quote/paren-aware FD 0-4 redirection parsing
+ * (with fail-closed MP leak prevention), targeted `state.message` toast emission,
+ * hardened Story Card target writes, and module boundary lifecycle helpers.
+ * License: MIT
+ */
+(function (root, factory) {
+    const mp = (typeof root.AIDMp === "object" && root.AIDMp)
+        ? root.AIDMp
+        : (typeof require === "function" ? require("./aid-mp.js") : null);
+    const api = factory(mp);
+    if (typeof module === "object" && module.exports) {
+        module.exports = api;
+    }
+    root.AIDStdio = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function (AIDMp) {
+    "use strict";
+
+    const DLL_START = "\u200D\uFE00\u200D";
+    const STAMP_START = "\u200D\u200C\u200D";
+    const SYSTEM_CARD_TYPES = new Set(["sysconfig", "systask", "sysdata"]);
+    const RESERVED_SYSTEM_TITLES = new Set([
+        "shared library",
+        "input modifier",
+        "context modifier",
+        "output modifier",
+        "lsiv2 guide",
+        "state display",
+        "console log",
+        "debug log",
+        "critical data",
+        "debug data",
+        "edit to enable auto-cards"
+    ]);
+    const SYSTEM_TITLE_RX = /^(?:configure\s+.+|system\s+modules.*|auto-?cards.*|entity\s+cards.*|inner\s+entity.*|inner\s+self.*|.+\s+(?:settings|diagnostics|record\s+data)|.+\s+task(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit))$/i;
+    const SYSTEM_KEYS_RX = /do_not_edit|do not edit|\{[a-z0-9_-]+:task\}/i;
+
+    function cleanPlayerName(name) {
+        if (AIDMp && typeof AIDMp.cleanPlayerName === "function") {
+            return AIDMp.cleanPlayerName(name);
+        }
+        return String(name || "")
+            .replace(/^[^\u200B]*\u200B\s*/, "")
+            .replace(/[\u200B-\u200D]/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+    }
+
+    function countUnquotedParens(str) {
+        let open = 0;
+        let close = 0;
+        let quote = null;
+        let escaped = false;
+        for (let i = 0; i < str.length; i++) {
+            const ch = str[i];
+            if (escaped) {
+                escaped = false;
+                continue;
+            }
+            if (ch === "\\" && quote) {
+                escaped = true;
+                continue;
+            }
+            if (quote) {
+                if (ch === quote) quote = null;
+                continue;
+            }
+            if (ch === '"' || ch === "'" || ch === "\u201C" || ch === "\u2018") {
+                quote = ch;
+                continue;
+            }
+            if (ch === "(") open++;
+            else if (ch === ")") close++;
+        }
+        return { open, close };
+    }
+
+    function postCleanCommand(cmd) {
+        let out = String(cmd || "").trim();
+        if (!out) return "";
+        const isHelpQuery = /^\/[a-zA-Z0-9_-]+\s+-\?$/.test(out) || /^\/[a-zA-Z0-9_-]+\s+--\?$/.test(out);
+        if (!isHelpQuery) {
+            out = out.replace(/[.!?,;:]+$/, "").trim();
+        }
+        while (out.endsWith(")")) {
+            const { open, close } = countUnquotedParens(out);
+            if (close > open) {
+                out = out.slice(0, -1).trimEnd();
+                if (!isHelpQuery) {
+                    out = out.replace(/[.!?,;:]+$/, "").trim();
+                }
+            } else {
+                break;
+            }
+        }
+        return out;
+    }
+
+    function cleanRawActor(rawActor, roster) {
+        if (typeof rawActor !== "string") return null;
+        const stripped = rawActor
+            .replace(/(?:\[[^\]]*\]\s*)+/g, " ")
+            .replace(/^\s*Author\s+as\s+/i, "")
+            .replace(/:\s*$/, "")
+            .trim();
+        const cleaned = cleanPlayerName(stripped);
+        if (!cleaned || cleaned.toLowerCase() === "you") return null;
+        if (roster && roster.aliasToCanon && roster.aliasToCanon[cleaned.toLowerCase()]) {
+            return roster.aliasToCanon[cleaned.toLowerCase()];
+        }
+        return cleaned;
+    }
+
+    function unwrapCommandInputWithActor(rawInput, roster) {
+        const s = String(rawInput || "").trim();
+        if (!s) return { command: "", actor: null };
+
+        // 1. Say mode (straight & curly quotes, apostrophes allowed in actor/authoring tags)
+        const sayRx = /(?:^|\n)(?:>\s*)?([^\n"\u201C]+?)\s*(?:says?|asks?|exclaims?|shouts?),?\s*(?:"([\s\S]*?)"|\u201C([\s\S]*?)\u201D|'([\s\S]*?)'|\u2018([\s\S]*?)\u2019)[\s.!?]*$/i;
+        const sayMatch = s.match(sayRx);
+        if (sayMatch) {
+            const rawActor = sayMatch[1];
+            let inner = sayMatch[2] ?? sayMatch[3] ?? sayMatch[4] ?? sayMatch[5] ?? "";
+            if (sayMatch[2] !== undefined) {
+                const quoteCount = (inner.match(/"/g) || []).length;
+                if (quoteCount % 2 === 1) inner += '"';
+            }
+            const cmd = postCleanCommand(inner);
+            if (cmd.startsWith("/")) {
+                return { command: cmd, actor: cleanRawActor(rawActor, roster) };
+            }
+        }
+
+        // 2. Do mode with leading '>'
+        const doMatch = s.match(/^(?:>\s*)(?:((?:\[[^\]]*\]\s*)*(?:[^\n/]+?))\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/);
+        if (doMatch) {
+            return {
+                command: postCleanCommand(doMatch[2]),
+                actor: cleanRawActor(doMatch[1] || "", roster)
+            };
+        }
+
+        // 3. Raw / Story / Authoring mode
+        const rawMatch = s.match(/^(?:(?:\[[^\]]*\]\s*)*(?:Author\s+as\s+([^\n/:]+):?\s+)?|(?:(You):?\s+))?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
+        if (rawMatch) {
+            return {
+                command: postCleanCommand(rawMatch[3]),
+                actor: cleanRawActor(rawMatch[1] || rawMatch[2] || "", roster)
+            };
+        }
+
+        return { command: postCleanCommand(s), actor: null };
+    }
+
+    function unwrapCommandInput(rawInput) {
+        return unwrapCommandInputWithActor(rawInput).command;
+    }
+
+    function cloneMeta(m) {
+        if (!m || typeof m !== "object") return undefined;
+        const copy = { mode: m.mode };
+        if (Array.isArray(m.targets)) copy.targets = [...m.targets];
+        if (m.card && typeof m.card === "object") copy.card = { ...m.card };
+        return copy;
+    }
+
+    function splitShellTokens(raw) {
+        const s = String(raw || "");
+        const tokens = [];
+        let i = 0;
+
+        while (i < s.length) {
+            while (i < s.length && /\s/.test(s[i])) i++;
+            if (i >= s.length) break;
+
+            let tok = "";
+            let quoted = false;
+            let quote = null;
+            let escaped = false;
+            let parenDepth = 0;
+            let unclosedParen = false;
+            const looksLikeRedir = /^(?:[0-4]?(?:>>|>)|&(?:>>|>)|(?:>>|>)[+-])/.test(s.slice(i));
+
+            while (i < s.length) {
+                const ch = s[i];
+                if (escaped) {
+                    tok += ch;
+                    escaped = false;
+                    i++;
+                    continue;
+                }
+                if (ch === "\\") {
+                    tok += ch;
+                    escaped = true;
+                    i++;
+                    continue;
+                }
+                if (quote) {
+                    tok += ch;
+                    if (ch === quote) quote = null;
+                    i++;
+                    continue;
+                }
+                if (ch === '"' || ch === "'" || ch === "\u201C" || ch === "\u2018") {
+                    quoted = true;
+                    quote = ch;
+                    tok += ch;
+                    i++;
+                    continue;
+                }
+                if (looksLikeRedir && ch === "(") {
+                    parenDepth++;
+                    tok += ch;
+                    i++;
+                    continue;
+                }
+                if (looksLikeRedir && ch === ")" && parenDepth > 0) {
+                    parenDepth--;
+                    tok += ch;
+                    i++;
+                    continue;
+                }
+                if (parenDepth === 0 && /\s/.test(ch)) {
+                    break;
+                }
+                tok += ch;
+                i++;
+            }
+            if (parenDepth > 0) unclosedParen = true;
+            tokens.push({ raw: tok, quoted: quoted && !looksLikeRedir, looksLikeRedir, unclosedParen });
+        }
+        return tokens;
+    }
+
+    function splitCommaArgs(inner) {
+        const args = [];
+        let cur = "";
+        let quote = null;
+        let escaped = false;
+        for (let i = 0; i < inner.length; i++) {
+            const ch = inner[i];
+            if (escaped) {
+                cur += ch;
+                escaped = false;
+                continue;
+            }
+            if (ch === "\\") {
+                cur += ch;
+                escaped = true;
+                continue;
+            }
+            if (quote) {
+                if (ch === quote) quote = null;
+                else cur += ch;
+                continue;
+            }
+            if (ch === '"' || ch === "'" || ch === "\u201C" || ch === "\u2018") {
+                quote = ch;
+                continue;
+            }
+            if (ch === ",") {
+                args.push(cur.trim());
+                cur = "";
+                continue;
+            }
+            cur += ch;
+        }
+        if (cur.trim() !== "" || args.length > 0) {
+            args.push(cur.trim());
+        }
+        return args.filter(Boolean);
+    }
+
+    function normalizeDestName(rawDest) {
+        const d = String(rawDest || "").toLowerCase();
+        if (d === "null" || d === "/dev/null" || d === "devnull") return "null";
+        if (d === "toast" || d === "err") return "toast";
+        if (d === "action" || d === "story") return "action";
+        if (d === "llm" || d === "ai" || d === "context") return "llm";
+        if (d === "storycard" || d === "card") return "storycard";
+        return null;
+    }
+
+    function normalizeCardField(rawField) {
+        const f = String(rawField || "").trim().toLowerCase();
+        if (!f || f === "entry" || f === "value") return "entry";
+        if (f === "notes" || f === "description" || f === "desc") return "description";
+        if (f === "keys" || f === "triggers") return "keys";
+        return null;
+    }
+
+    function parseRedirections(rawInput) {
+        const redirects = { 0: "default", 1: "default", 2: "default", 3: "llm" };
+        const meta = {};
+        const applied = [];
+        const errors = [];
+        const cleanTokens = [];
+
+        const tokens = splitShellTokens(rawInput);
+
+        function failClosed(src, errMsg) {
+            errors.push(errMsg);
+            if (src === "both") {
+                redirects[1] = "null";
+                redirects[2] = "null";
+                delete meta[1];
+                delete meta[2];
+            } else if (src >= 1 && src <= 4) {
+                redirects[src] = "null";
+                delete meta[src];
+            }
+        }
+
+        function applyDest(src, op, rawDest, parenBody) {
+            const mode = op === ">>" ? "append" : "overwrite";
+            if (rawDest.startsWith("&")) {
+                if (parenBody !== undefined) {
+                    failClosed(src, `Unexpected arguments on FD duplication '${rawDest}(${parenBody})'`);
+                    return;
+                }
+                const targetFd = parseInt(rawDest.slice(1), 10);
+                if (Number.isNaN(targetFd) || targetFd < 0 || targetFd > 4) {
+                    failClosed(src, `Invalid FD duplication target '${rawDest}'`);
+                    return;
+                }
+                let effDest = redirects[targetFd];
+                if (effDest === undefined || (effDest === "default" && (targetFd === 0 || targetFd === 4))) {
+                    effDest = targetFd === 4 || targetFd === 0 ? "action" : "default";
+                }
+                const clonedMeta = cloneMeta(meta[targetFd]);
+                if (src === "both") {
+                    redirects[1] = effDest;
+                    redirects[2] = effDest;
+                    if (clonedMeta) {
+                        meta[1] = cloneMeta(clonedMeta);
+                        meta[2] = cloneMeta(clonedMeta);
+                    } else {
+                        delete meta[1];
+                        delete meta[2];
+                    }
+                } else {
+                    redirects[src] = effDest;
+                    if (clonedMeta) meta[src] = clonedMeta;
+                    else delete meta[src];
+                }
+                applied.push({ raw: `${src}>${rawDest}`, src, dest: effDest, ...(clonedMeta ? { meta: cloneMeta(clonedMeta) } : {}) });
+                return;
+            }
+
+            let dest = normalizeDestName(rawDest);
+            if (!dest) {
+                failClosed(src, `Unknown redirection destination '${rawDest}'`);
+                return;
+            }
+
+            let targetMeta;
+            if (dest === "toast") {
+                if (parenBody !== undefined) {
+                    const targets = splitCommaArgs(parenBody);
+                    if (targets.length === 1 && targets[0].toLowerCase() === "none") {
+                        dest = "null";
+                    } else if (targets.length > 0) {
+                        targetMeta = { mode: "append", targets };
+                    }
+                }
+                if (dest === "toast" && !targetMeta) {
+                    targetMeta = { mode: "append" };
+                }
+            } else if (dest === "storycard") {
+                if (parenBody === undefined) {
+                    failClosed(src, `Story Card redirection '${rawDest}' requires (title[, field])`);
+                    return;
+                }
+                const parts = splitCommaArgs(parenBody);
+                const title = (parts[0] || "").trim();
+                if (!title) {
+                    failClosed(src, `Story Card redirection '${rawDest}(...)' requires a non-empty title`);
+                    return;
+                }
+                const field = normalizeCardField(parts[1]);
+                if (!field) {
+                    failClosed(src, `Unknown Story Card field '${parts[1]}' (expected entry, notes, or keys)`);
+                    return;
+                }
+                targetMeta = { mode, card: { title, field } };
+            } else if (parenBody !== undefined) {
+                failClosed(src, `Destination '${dest}' does not accept (...) arguments`);
+                return;
+            }
+
+            if (src === "both") {
+                redirects[1] = dest;
+                redirects[2] = dest;
+                if (targetMeta) {
+                    meta[1] = cloneMeta(targetMeta);
+                    meta[2] = cloneMeta(targetMeta);
+                } else {
+                    delete meta[1];
+                    delete meta[2];
+                }
+            } else {
+                redirects[src] = dest;
+                if (targetMeta) meta[src] = cloneMeta(targetMeta);
+                else delete meta[src];
+            }
+            applied.push({ raw: `${op}${rawDest}${parenBody !== undefined ? `(${parenBody})` : ""}`, src, dest, ...(targetMeta ? { meta: cloneMeta(targetMeta) } : {}) });
+        }
+
+        for (const tok of tokens) {
+            if (tok.quoted) {
+                cleanTokens.push(tok.raw);
+                continue;
+            }
+            if (tok.looksLikeRedir && tok.unclosedParen) {
+                const fdMatch = tok.raw.match(/^([0-4])?(?:>>|>)/);
+                const src = tok.raw.startsWith("&") ? "both" : (fdMatch && fdMatch[1] !== undefined ? parseInt(fdMatch[1], 10) : 1);
+                failClosed(src, `Unclosed '(' in redirection '${tok.raw}'`);
+                continue;
+            }
+
+            // Echo shortcut: >+toast, >-toast, >+action, etc.
+            const echoMatch = tok.raw.match(/^(>>|>)([+-])([a-zA-Z/][a-zA-Z0-9/_-]*)(?:\(([\s\S]*)\))?$/);
+            if (echoMatch) {
+                const [, op, sign, destName, parenBody] = echoMatch;
+                if (sign === "-") {
+                    redirects[0] = "null";
+                    delete meta[0];
+                } else {
+                    redirects[0] = "action";
+                    delete meta[0];
+                }
+                applyDest(1, op, destName, parenBody);
+                continue;
+            }
+
+            // Both stdout + stderr: &>dest or &>>dest
+            const bothMatch = tok.raw.match(/^&(>>|>)([a-zA-Z/][a-zA-Z0-9/_-]*)(?:\(([\s\S]*)\))?$/);
+            if (bothMatch) {
+                const [, op, destName, parenBody] = bothMatch;
+                applyDest("both", op, destName, parenBody);
+                continue;
+            }
+
+            // Single FD: [0-4](>|>>)dest[(...)]
+            const singleMatch = tok.raw.match(/^([0-4])?(>>|>)(&[0-4]|[a-zA-Z/][a-zA-Z0-9/_-]*)(?:\(([\s\S]*)\))?$/);
+            if (singleMatch) {
+                const [, fdStr, op, destName, parenBody] = singleMatch;
+                const src = fdStr !== undefined ? parseInt(fdStr, 10) : 1;
+                applyDest(src, op, destName, parenBody);
+                continue;
+            }
+
+            // If it started like a redirection but didn't match any valid grammar, fail closed
+            if (tok.looksLikeRedir) {
+                const fdMatch = tok.raw.match(/^([0-4])?(?:>>|>)/);
+                const src = tok.raw.startsWith("&") ? "both" : (fdMatch && fdMatch[1] !== undefined ? parseInt(fdMatch[1], 10) : 1);
+                failClosed(src, `Malformed redirection '${tok.raw}'`);
+                continue;
+            }
+
+            cleanTokens.push(tok.raw);
+        }
+
+        return {
+            cleanArgs: cleanTokens.join(" ").trim(),
+            redirects,
+            meta,
+            applied,
+            errors
+        };
+    }
+
+    function emitToast(msg, env = {}, opts = {}) {
+        const text = String(msg || "").trim();
+        const st = env && env.state ? env.state : (typeof state === "object" ? state : null);
+        if (!text || !st) return false;
+
+        const maxChars = Number.isInteger(opts.maxToastChars) && opts.maxToastChars > 0 ? opts.maxToastChars : 1000;
+        const roster = opts.roster || env.roster || (AIDMp ? AIDMp.discoverRoster({ info: env.info, storyCards: env.storyCards }) : { players: [], aliasToCanon: {}, groups: {}, isMultiplayer: false });
+        const actor = opts.actor || null;
+
+        let visibleTo = null;
+        if (Array.isArray(opts.targets) && opts.targets.length > 0) {
+            visibleTo = AIDMp ? AIDMp.resolveToastTargets(opts.targets, roster, actor) : [...opts.targets];
+        } else if (opts.visibleTo !== undefined) {
+            visibleTo = opts.visibleTo;
+        } else if (opts.isCommand && roster && roster.isMultiplayer && actor) {
+            const canon = (roster.aliasToCanon && roster.aliasToCanon[actor.toLowerCase()]) || actor;
+            visibleTo = [canon];
+        }
+
+        if (Array.isArray(visibleTo) && visibleTo.length === 0) {
+            return false;
+        }
+
+        const isTargeted = Array.isArray(visibleTo) && visibleTo.length > 0;
+        if (!isTargeted && !Array.isArray(st.message)) {
+            const prev = typeof st.message === "string" ? st.message.trimEnd() : "";
+            const next = prev ? `${prev}\n${text}` : text;
+            st.message = next.length > maxChars ? next.slice(0, maxChars - 3).trimEnd() + "..." : next;
+            return true;
+        }
+
+        // Promote string state.message to AidToastEntry[] when targeted entries are used
+        if (!Array.isArray(st.message)) {
+            const prev = typeof st.message === "string" ? st.message.trim() : "";
+            st.message = prev
+                ? [{ text: prev, ...(roster && Array.isArray(roster.players) && roster.players.length > 0 ? { visibleTo: [...roster.players] } : {}) }]
+                : [];
+        }
+
+        const normTargets = isTargeted ? [...visibleTo].sort().join("\u0000") : null;
+        const existing = st.message.find(entry => {
+            if (!entry || typeof entry !== "object") return false;
+            const eKey = Array.isArray(entry.visibleTo) && entry.visibleTo.length > 0
+                ? [...entry.visibleTo].sort().join("\u0000")
+                : null;
+            return eKey === normTargets;
+        });
+
+        if (existing) {
+            const merged = existing.text ? `${existing.text.trimEnd()}\n${text}` : text;
+            existing.text = merged.length > maxChars ? merged.slice(0, maxChars - 3).trimEnd() + "..." : merged;
+        } else {
+            const clipped = text.length > maxChars ? text.slice(0, maxChars - 3).trimEnd() + "..." : text;
+            st.message.push(isTargeted ? { text: clipped, visibleTo: [...visibleTo] } : { text: clipped });
+        }
+        return true;
+    }
+
+    function isSystemCard(card, titleLower) {
+        if (RESERVED_SYSTEM_TITLES.has(titleLower)) return true;
+        if (SYSTEM_TITLE_RX.test(titleLower)) return true;
+        if (!card || typeof card !== "object") return false;
+        const typeLower = String(card.type || "").trim().toLowerCase();
+        if (SYSTEM_CARD_TYPES.has(typeLower)) return true;
+        if (SYSTEM_KEYS_RX.test(String(card.keys || ""))) return true;
+        return false;
+    }
+
+    function extractTrailingStamps(str) {
+        const s = String(str || "");
+        const idxDll = s.indexOf(DLL_START);
+        const idxStamp = s.indexOf(STAMP_START);
+        let idx = -1;
+        if (idxDll !== -1 && idxStamp !== -1) idx = Math.min(idxDll, idxStamp);
+        else idx = Math.max(idxDll, idxStamp);
+        return idx === -1 ? "" : s.slice(idx);
+    }
+
+    function writeStoryCardTarget(cardSpec, text, opts = {}) {
+        if (!cardSpec || !cardSpec.card || !cardSpec.card.title) {
+            return { ok: false, error: "Missing Story Card target title." };
+        }
+        const title = String(cardSpec.card.title).trim();
+        const titleLower = title.toLowerCase();
+        const field = cardSpec.card.field || "entry";
+        const mode = cardSpec.mode === "append" ? "append" : "overwrite";
+        const cards = Array.isArray(opts.storyCards)
+            ? opts.storyCards
+            : (typeof storyCards !== "undefined" && Array.isArray(storyCards) ? storyCards : null);
+
+        if (!cards) {
+            return { ok: false, error: "storyCards array is unavailable." };
+        }
+        if (isSystemCard(null, titleLower)) {
+            return { ok: false, error: `Refused write to protected system/script card "${title}".` };
+        }
+
+        let card = cards.find(c => {
+            if (!c || typeof c !== "object") return false;
+            const cType = String(c.type || "").trim().toLowerCase();
+            if (cType === "brain") return false;
+            if (typeof c.keys === "string" && c.keys.includes('"agent"')) return false;
+            return String(c.title || "").trim().toLowerCase() === titleLower;
+        }) || null;
+
+        if (card && isSystemCard(card, titleLower)) {
+            return { ok: false, error: `Refused write to protected system/script card "${card.title}".` };
+        }
+
+        const payload = String(text || "");
+        if (!card) {
+            const initEntry = field === "entry" ? payload : "";
+            const initDesc = field === "description" ? payload : "";
+            const initKeys = field === "keys" ? payload : title;
+            let added = false;
+            if (typeof opts.addStoryCard === "function") {
+                added = opts.addStoryCard(initKeys, initEntry, "lore", title, initDesc) !== false;
+            } else if (typeof addStoryCard === "function") {
+                added = addStoryCard(initKeys, initEntry, "lore", title, initDesc) !== false;
+            }
+            if (added) {
+                card = cards.find(c => c && String(c.title || "").trim().toLowerCase() === titleLower)
+                    || cards[cards.length - 1]
+                    || null;
+            }
+            if (!card) {
+                card = { title, keys: initKeys, type: "lore", entry: initEntry, description: initDesc };
+                cards.push(card);
+            }
+            card.title = title;
+            card.type = card.type || "lore";
+            card.keys = initKeys;
+            card.entry = initEntry;
+            if ("value" in card) card.value = initEntry;
+            card.description = initDesc;
+            return { ok: true };
+        }
+
+        if (field === "keys") {
+            const stamps = extractTrailingStamps(card.keys);
+            const baseKeys = stamps ? card.keys.slice(0, card.keys.length - stamps.length) : String(card.keys || "");
+            const nextKeys = mode === "append" && baseKeys.trim()
+                ? `${baseKeys.trim()}, ${payload}`.replace(/^,\s*/, "")
+                : payload;
+            card.keys = nextKeys + stamps;
+            return { ok: true };
+        }
+
+        const prev = String(card[field] || "");
+        const nextVal = mode === "append" && prev
+            ? `${prev.trimEnd()}\n${payload}`
+            : payload;
+        card[field] = nextVal;
+        if (field === "entry" && "value" in card) {
+            card.value = nextVal;
+        }
+        return { ok: true };
+    }
+
+    function routeOutput(streams = {}, fd = {}, ctx = {}) {
+        const meta = ctx.meta || fd.meta || {};
+        const redirects = fd.redirects || fd;
+        const actionParts = [];
+        const toastParts = [];
+        const llmParts = [];
+        const cardQueue = new Map();
+        const errors = [];
+        let cardWrites = 0;
+
+        function pushCardWrite(fdNum, text) {
+            const spec = meta[fdNum];
+            if (!spec || !spec.card || !spec.card.title) {
+                errors.push(`Missing Story Card metadata for FD ${fdNum}.`);
+                return;
+            }
+            const key = `${spec.card.title.trim().toLowerCase()}\u0000${spec.card.field || "entry"}`;
+            const existing = cardQueue.get(key);
+            if (existing) {
+                existing.chunks.push(text);
+                if (spec.mode === "overwrite") existing.spec = spec;
+            } else {
+                cardQueue.set(key, { spec, chunks: [text] });
+            }
+        }
+
+        function routeOne(fdNum, rawVal) {
+            if (rawVal === undefined || rawVal === null || rawVal === "") return;
+            const text = String(rawVal);
+            const dest = redirects[fdNum] || (fdNum === 3 ? "llm" : (fdNum === 4 ? "action" : "default"));
+            if (dest === "null") return;
+            if (dest === "action") {
+                actionParts.push(text);
+                return;
+            }
+            if (dest === "llm") {
+                llmParts.push(text);
+                return;
+            }
+            if (dest === "toast") {
+                const tMeta = meta[fdNum];
+                toastParts.push({ text, targets: tMeta && Array.isArray(tMeta.targets) ? tMeta.targets : null });
+                return;
+            }
+            if (dest === "storycard") {
+                pushCardWrite(fdNum, text);
+                return;
+            }
+            // "default"
+            if (fdNum === 1) actionParts.push(text);
+            else if (fdNum === 2) toastParts.push({ text, targets: null });
+            else if (fdNum === 3) llmParts.push(text);
+        }
+
+        if (redirects[0] === "toast" || redirects[0] === "llm" || redirects[0] === "storycard") {
+            routeOne(0, streams.stdin);
+        }
+        routeOne(1, streams.stdout);
+        routeOne(2, streams.stderr);
+        routeOne(3, streams.llm);
+        if (redirects[4]) {
+            routeOne(4, streams.llmOut);
+        }
+
+        for (const item of cardQueue.values()) {
+            const res = writeStoryCardTarget(item.spec, item.chunks.join("\n"), ctx);
+            if (res.ok) cardWrites++;
+            else if (res.error) errors.push(res.error);
+        }
+
+        for (const t of toastParts) {
+            emitToast(t.text, ctx, {
+                targets: t.targets,
+                actor: ctx.actor || null,
+                isCommand: Boolean(ctx.isCommand),
+                roster: ctx.roster
+            });
+        }
+
+        for (const err of errors) {
+            emitToast(err, ctx, {
+                actor: ctx.actor || null,
+                isCommand: true,
+                roster: ctx.roster
+            });
+        }
+
+        return {
+            actionText: actionParts.join("\n"),
+            toastText: toastParts.map(t => t.text).join("\n"),
+            llmText: llmParts.join("\n"),
+            cardWrites,
+            errors
+        };
+    }
+
+    function formatPrintf(rawArgs) {
+        const s = String(rawArgs || "").trim();
+        if (!s) return "";
+
+        const args = [];
+        let i = 0;
+        while (i < s.length) {
+            while (i < s.length && /\s/.test(s[i])) i++;
+            if (i >= s.length) break;
+            const q = s[i];
+            if (q === '"' || q === "'" || q === "\u201C" || q === "\u2018") {
+                const closeQ = q === "\u201C" ? "\u201D" : (q === "\u2018" ? "\u2019" : q);
+                i++;
+                let val = "";
+                while (i < s.length && s[i] !== closeQ) {
+                    if (s[i] === "\\" && i + 1 < s.length) {
+                        const esc = s[++i];
+                        if (esc === "n") val += "\n";
+                        else if (esc === "t") val += "\t";
+                        else val += esc;
+                    } else {
+                        val += s[i];
+                    }
+                    i++;
+                }
+                if (i < s.length) i++;
+                args.push(val);
+            } else {
+                let val = "";
+                while (i < s.length && !/\s/.test(s[i])) val += s[i++];
+                args.push(val);
+            }
+        }
+        if (args.length === 0) return "";
+        const fmt = args[0]
+            .replace(/\\n/g, "\n")
+            .replace(/\\t/g, "\t")
+            .replace(/\\\\/g, "\\");
+        let idx = 1;
+        return fmt.replace(/%([sdif%])/g, (_, spec) => {
+            if (spec === "%") return "%";
+            const arg = args[idx++];
+            if (arg === undefined) return "";
+            if (spec === "d" || spec === "i") return String(parseInt(arg, 10) || 0);
+            if (spec === "f") return String(parseFloat(arg) || 0);
+            return String(arg);
+        });
+    }
+
+    function beginModuleInput(modId, rawInput, env = {}) {
+        const st = env.state || (typeof state === "object" ? state : null);
+        if (st && st._aid_fd) delete st._aid_fd;
+
+        const roster = AIDMp ? AIDMp.discoverRoster({ info: env.info, storyCards: env.storyCards }) : { players: [], aliasToCanon: {}, groups: {}, isMultiplayer: false };
+        const cscp = env.cscp || (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null);
+        const shellTurn = cscp && typeof cscp.getShellTurn === "function" ? cscp.getShellTurn() : null;
+
+        const { command, actor: localActor } = unwrapCommandInputWithActor(rawInput, roster);
+        const isSlash = /^\/[a-zA-Z][a-zA-Z0-9_-]*(?:\s|$)/.test(command);
+        const parsed = parseRedirections(command);
+
+        const actor = (shellTurn && shellTurn.a) ? shellTurn.a : localActor;
+        const redirects = (shellTurn && shellTurn.r) ? { ...shellTurn.r } : parsed.redirects;
+        const meta = (shellTurn && shellTurn.m) ? { ...shellTurn.m } : parsed.meta;
+        const errors = (shellTurn && Array.isArray(shellTurn.e)) ? [...shellTurn.e] : parsed.errors;
+
+        const cleanParts = parsed.cleanArgs.split(/\s+/).filter(Boolean);
+        const cleanCommand = parsed.cleanArgs;
+        const cleanArgs = cleanParts.slice(1).join(" ");
+
+        return {
+            modId,
+            isSlash,
+            cleanCommand,
+            cleanArgs,
+            actor,
+            roster,
+            redirects,
+            meta,
+            errors
+        };
+    }
+
+    function commitModuleCommand(modId, turnCtx, opts = {}) {
+        const env = opts.env || { state: typeof state === "object" ? state : null, info: typeof info === "object" ? info : null, storyCards: typeof storyCards !== "undefined" ? storyCards : null };
+        const st = env.state;
+        const cscp = env.cscp || (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null);
+        const redirects = { ...turnCtx.redirects };
+        const meta = { ...turnCtx.meta };
+        const errors = [...(turnCtx.errors || [])];
+
+        if (opts.smartDefaultNullStdin && redirects[0] === "default") {
+            redirects[0] = "null";
+        }
+
+        const allowAiTurn = Boolean(
+            redirects[0] === "llm" ||
+            redirects[1] === "llm" ||
+            redirects[2] === "llm" ||
+            (Boolean(opts.llm) && redirects[3] === "llm")
+        );
+
+        if (!allowAiTurn && redirects[4]) {
+            errors.push(`Ignoring 4>${redirects[4]} because no stream was routed to >llm.`);
+            delete redirects[4];
+            delete meta[4];
+        }
+
+        const turnNum = env.info && Number.isInteger(env.info.actionCount) ? env.info.actionCount : -1;
+        const llmQueue = [];
+
+        if (redirects[0] === "toast" || redirects[0] === "storycard" || redirects[0] === "llm") {
+            const routed0 = routeOutput({ stdin: turnCtx.cleanCommand }, { redirects: { 0: redirects[0] }, meta }, {
+                ...env,
+                roster: turnCtx.roster,
+                actor: turnCtx.actor,
+                isCommand: true
+            });
+            if (routed0.llmText) llmQueue.push(routed0.llmText);
+        }
+
+        for (const err of errors) {
+            emitToast(err, env, { actor: turnCtx.actor, isCommand: true, roster: turnCtx.roster });
+        }
+
+        if (st) {
+            st._aid_fd = {
+                turn: turnNum,
+                ownerMod: modId,
+                actor: turnCtx.actor || null,
+                cleanCommand: turnCtx.cleanCommand,
+                redirects,
+                meta,
+                allowAiTurn,
+                mirrorActionToToast: Boolean(opts.mirrorActionToToast),
+                stdout: opts.stdout || "",
+                stderr: opts.stderr || "",
+                llm: opts.llm || "",
+                flushed: { context: false, output: false },
+                llmQueue
+            };
+        }
+
+        if (cscp) {
+            if (!allowAiTurn && typeof cscp.claimCommand === "function" && opts.prefix) {
+                cscp.claimCommand(opts.prefix, { slotUid: opts.slotUid, moduleName: modId });
+            }
+            if (allowAiTurn && typeof cscp.claimTask === "function") {
+                cscp.claimTask("shell-llm", { slotUid: opts.slotUid, moduleName: modId, priority: 30 });
+            }
+            if (typeof cscp.setShellTurn === "function") {
+                cscp.setShellTurn({
+                    a: turnCtx.actor || null,
+                    r: redirects,
+                    m: meta,
+                    e: errors.length > 0 ? errors : undefined,
+                    c: modId
+                });
+            }
+        }
+
+        const suppressPrompt = redirects[0] === "null" || redirects[0] === "toast" || redirects[0] === "llm" || redirects[0] === "storycard";
+        const baseOut = suppressPrompt ? "\u200B" : (opts.defaultPassthroughText !== undefined ? opts.defaultPassthroughText : (opts.rawInput || ""));
+        return opts.appendHandshake && !baseOut.includes(opts.appendHandshake)
+            ? baseOut + opts.appendHandshake
+            : baseOut;
+    }
+
+    function flushModuleContext(modId, inText, inStop, env = {}) {
+        const st = env.state || (typeof state === "object" ? state : null);
+        const fdState = st && st._aid_fd;
+        if (!fdState || fdState.ownerMod !== modId || !fdState.flushed || fdState.flushed.context) {
+            return [inText, Boolean(inStop)];
+        }
+        fdState.flushed.context = true;
+
+        if (fdState.redirects) {
+            const llmRedirects = {};
+            if (fdState.redirects[1] === "llm") llmRedirects[1] = "llm";
+            if (fdState.redirects[2] === "llm") llmRedirects[2] = "llm";
+            if (fdState.redirects[3] === "llm") llmRedirects[3] = "llm";
+            const routed = routeOutput(
+                { stdout: fdState.stdout, stderr: fdState.stderr, llm: fdState.llm },
+                { redirects: llmRedirects, meta: fdState.meta },
+                {
+                    ...env,
+                    actor: fdState.actor,
+                    isCommand: true
+                }
+            );
+            if (routed.llmText) fdState.llmQueue.push(routed.llmText);
+        }
+
+        if (fdState.llmQueue.length > 0) {
+            const block = `<SYSTEM>\n[Command Output]\n${fdState.llmQueue.join("\n")}\n</SYSTEM>`;
+            return [`${String(inText || "").trimEnd()}\n\n${block}`, Boolean(inStop)];
+        }
+        return [inText, Boolean(inStop)];
+    }
+
+    function flushModuleOutput(modId, inText, env = {}, runtimeStreams = {}) {
+        const st = env.state || (typeof state === "object" ? state : null);
+        const fdState = st && st._aid_fd;
+        if (!fdState || fdState.ownerMod !== modId || !fdState.flushed || fdState.flushed.output || !fdState.redirects) {
+            return { handled: false, text: inText };
+        }
+        fdState.flushed.output = true;
+
+        if (!fdState.allowAiTurn) {
+            const stdout = runtimeStreams.stdout !== undefined ? runtimeStreams.stdout : fdState.stdout;
+            const stderr = runtimeStreams.stderr !== undefined ? runtimeStreams.stderr : fdState.stderr;
+            const routed = routeOutput({ stdout, stderr }, { redirects: fdState.redirects, meta: fdState.meta }, {
+                ...env,
+                actor: fdState.actor,
+                isCommand: true
+            });
+            if (fdState.mirrorActionToToast && fdState.redirects[1] === "action" && fdState.redirects[2] !== "null" && routed.actionText) {
+                emitToast(routed.actionText, env, { actor: fdState.actor, isCommand: true });
+            }
+            delete st._aid_fd;
+            const outText = fdState.redirects[1] === "action"
+                ? routed.actionText
+                : (routed.actionText || "\u200B");
+            return { handled: true, text: outText };
+        }
+
+        if (fdState.redirects[4] && fdState.redirects[4] !== "action") {
+            routeOutput({ llmOut: inText }, { redirects: { 4: fdState.redirects[4] }, meta: fdState.meta }, {
+                ...env,
+                actor: fdState.actor,
+                isCommand: true
+            });
+            delete st._aid_fd;
+            return { handled: true, text: "\u200B" };
+        }
+
+        delete st._aid_fd;
+        return { handled: false, text: inText };
+    }
+
+    return {
+        cleanPlayerName,
+        unwrapCommandInputWithActor,
+        unwrapCommandInput,
+        parseRedirections,
+        emitToast,
+        writeStoryCardTarget,
+        routeOutput,
+        formatPrintf,
+        beginModuleInput,
+        commitModuleCommand,
+        flushModuleContext,
+        flushModuleOutput
+    };
+});
 
 /**
  * ============================================================================
@@ -62,8 +1277,8 @@
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "370bc4e";
-    const BUILD_TIME = "2026-12-15 17:40:59 UTC";
+    const GIT_HASH = "057e00a";
+    const BUILD_TIME = "2026-12-21 04:01:40 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -358,7 +1573,7 @@
          */
         buildSelfDLLFrame() {
             if (!this._dllFrame) {
-                const compactClientJs = `globalThis.AID_CSCP=(function(){const V=${CSCP_VERSION},PV=${JSON.stringify(CSCP_PROTOCOL_VERSION)},GH=${JSON.stringify(GIT_HASH)},BT=${JSON.stringify(BUILD_TIME)},S="\\u200D\\u200C\\u200D",E="\\u200D\\u200B\\u200D",DK="github.com/viosca/aid-modules";function sb(t){return String(t||"").replace(/\\s*\\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\\]\\s*$/i,"").replace(/\\s+/g," ").trim();}function ser(o){const j=JSON.stringify(o).replace(/[\\u0080-\\uFFFF]/g,c=>"\\\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));let b="";for(let i=0;i<j.length;i++){const c=j.charCodeAt(i)&255;for(let k=7;k>=0;k--)b+=((c>>k)&1)?"\\u200C":"\\u200B";}return S+b+E;}function des(s){if(typeof s!=="string")return null;const i=s.indexOf(S);if(i===-1)return null;const e=s.indexOf(E,i+3);if(e===-1)return null;const b=s.slice(i+3,e);if(!b.length||b.length%8)return null;let j="";for(let k=0;k<b.length;k+=8){let v=0;for(let m=0;m<8;m++)v=(v<<1)|(b[k+m]==="\\u200C"?1:0);j+=String.fromCharCode(v);}return JSON.parse(j);}function stripStamp(s){if(typeof s!=="string")return"";const i=s.indexOf(S);if(i===-1)return s;const e=s.indexOf(E,i+3);return e===-1?s.slice(0,i):s.slice(0,i)+s.slice(e+3);}function isDed(c){if(!c||typeof c!=="object")return false;const b=sb(c.title);return(c.type==="SysConfig"&&b.toLowerCase()==="system modules")||/^Configure\\s+System\\s+Modules$/i.test(b)||(typeof c.keys==="string"&&stripStamp(c.keys).includes(DK));}function recCfg(p,sc){if(!p||!p.cardRegistry||!Array.isArray(sc))return;for(const[rb,om]of Object.entries(p.cardRegistry)){const b=sb(rb),ol=String(om||"").toLowerCase().trim();if(!b||!ol)continue;const ok=Boolean((p.modules&&p.modules[ol])||(p.slots&&Object.values(p.slots).some(s=>s&&Array.isArray(s.modules)&&s.modules.includes(ol))));if(!ok){const tl=b.toLowerCase();for(const c of sc){if(!c||typeof c.title!=="string"||(c.type!=="SysConfig"&&!/^Configure\\s+/i.test(c.title)))continue;if(sb(c.title).replace(/^Configure\\s+/i,"").trim().toLowerCase()===tl){c.title=b+" [Disabled]";c.type="SysConfig";}}}}}function getSC(){return typeof storyCards!=="undefined"&&Array.isArray(storyCards)?storyCards:(Array.isArray(globalThis.storyCards)?globalThis.storyCards:null);}function getSt(){return typeof state!=="undefined"&&state&&typeof state==="object"?state:(globalThis.state&&typeof globalThis.state==="object"?globalThis.state:null);}function getTP(){const inf=typeof info!=="undefined"&&info?info:globalThis.info;const h=typeof history!=="undefined"&&Array.isArray(history)?history:globalThis.history;return[(inf&&typeof inf.actionCount==="number")?inf.actionCount:0,h?h.length:0];}function getTK(){const p=getTP();return p[0]+":"+p[1];}function isFresh(lk){if(!lk||typeof lk!=="object")return false;const[act,h]=getTP();if(lk.t===act+":"+h)return true;if(typeof lk.act==="number"&&typeof lk.h==="number")return lk.act===act&&(h===lk.h||h===lk.h+1);return false;}function sameOwn(lk,u,m,p){if(!lk||typeof lk!=="object")return false;if(u&&lk.slotUid===u)return true;if(m&&lk.moduleName){const mn=String(m).toLowerCase().trim();if(String(lk.moduleName).toLowerCase().trim()===mn){const cols=p&&Array.isArray(p.collisions)?p.collisions:[];if(!cols.some(c=>c&&(c.primaryModule===mn||c.yieldedModule===mn)))return true;}}return false;}const vmUid="slot-"+Math.random().toString(36).slice(2,8);let actUid=null;return{version:V,protocolVersion:PV,gitHash:GH,buildTime:BT,fromDLL:true,serialize:ser,deserialize:des,stripStamp,getTurnKey:getTK,getSlotUid(m){if(actUid)return actUid;if(typeof globalThis!=="undefined"&&globalThis._aid_vm_slot_uid)return globalThis._aid_vm_slot_uid;if(m){const k=String(m).toLowerCase().trim()+"#0",st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[k]==="string")return st._aid_slot_uids[k];}return vmUid;},read(){const sc=getSC();if(sc){for(const c of sc){if(isDed(c)&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}}return globalThis._AID_CSCP_PACKET||null;},write(p){globalThis._AID_CSCP_PACKET=p;const sc=getSC();if(!sc)return p;const enc=ser(p);let tc=sc.find(c=>isDed(c))||sc.find(c=>c&&typeof c.keys==="string"&&c.keys.includes(S))||sc.find(c=>c&&c.type==="SysConfig")||sc.find(c=>c&&typeof c.title==="string"&&c.title.includes("Configure"));if(tc){tc.keys=stripStamp(tc.keys)+enc;return p;}return p;},claimCommand(cName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.cmd={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,cmd:String(cName||"")};this.write(p);return p.cmd;},getCommand(){const p=this.read();return(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null;},isForeignCommand(u,m){const p=this.read(),c=(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null,me=u||this.getSlotUid();return Boolean(c&&!sameOwn(c,me,m,p));},claimTask(tName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,pr=typeof opts.priority==="number"?opts.priority:10,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}},ex=(p.task&&isFresh(p.task))?p.task:null;if(ex&&!sameOwn(ex,u,opts.moduleName,p)&&(typeof ex.priority==="number"?ex.priority:10)>=pr)return{granted:false,holder:ex};p.task={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,task:String(tName||""),priority:pr};this.write(p);return{granted:true,holder:p.task};},getTask(){const p=this.read();return(p&&p.task&&isFresh(p.task))?p.task:null;},isForeignTask(u,m){const p=this.read(),t=(p&&p.task&&isFresh(p.task))?p.task:null,me=u||this.getSlotUid();return Boolean(t&&!sameOwn(t,me,m,p));},clearTask(u,m){const p=this.read(),me=u||this.getSlotUid();if(p&&p.task&&sameOwn(p.task,me,m,p)){delete p.task;this.write(p);return true;}return false;},announce(spec,opts={}){if(!spec||!spec.name)throw new Error("name required");const[act,hLen]=getTP(),tk=act+":"+hLen,ph=opts.phase||"init",nm=String(spec.name).toLowerCase().trim(),ver=String(spec.version||"1.0.0").trim(),bt=String(spec.buildType||"modular").toLowerCase().trim(),prov=Array.isArray(spec.provides)&&spec.provides.length?spec.provides.map(x=>String(x).toLowerCase().trim()):[nm],cmds=[];if(spec.prefix)cmds.push(spec.prefix);if(Array.isArray(spec.aliases))for(const al of spec.aliases)if(al&&!cmds.includes(al))cmds.push(al);if(Array.isArray(spec.commands))for(const c of spec.commands)if(c&&!cmds.includes(c))cmds.push(c);let p=this.read()||{v:V,t:tk,p:ph,mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.slots??={};p.modules??={};p.order??=[];p.lastOrder??=[];p.owners??={};p.collisions??=[];p.cardRegistry??={};const isRH=(ph==="input"||ph==="context"||ph==="output");if(isRH&&(p.t!==tk||p.p!==ph)){const[pAct,pH]=String(p.t||"0:0").split(":").map(Number);const sameT=pAct===act&&(hLen===pH||hLen===pH+1);const fwd=(p.p==="init")||(p.p==="input"&&(ph==="context"||ph==="output"))||(p.p==="context"&&ph==="output");if(!sameT||!fwd){delete p.cmd;delete p.task;}if((p.p==="input"||p.p==="context"||p.p==="output")&&p.order.length){p.lastOrder=[...p.order];if(p.t!==tk||(p.p==="context"&&ph==="output")){const surv=new Set(p.lastOrder);for(const ou of Object.keys(p.slots))if(!surv.has(ou)&&(p.slots[ou].lastSeenTurn!==tk||(p.p==="context"&&ph==="output")))delete p.slots[ou];for(const[mk,mv]of Object.entries(p.modules))if(mv&&mv.slotUid&&!p.slots[mv.slotUid])delete p.modules[mk];recCfg(p,getSC());}}p.t=tk;p.p=ph;p.order=[];p.owners={};p.collisions=[];for(const s of Object.values(p.slots)){s.active=[];s.yielded=[];}}let u=opts.slotUid||actUid||(typeof globalThis!=="undefined"?globalThis._aid_vm_slot_uid:null)||null,rKey=null;if(!u){let occ=0;for(const ou of p.order){const os=p.slots[ou];if(os&&os.lastSeenTurn===tk&&(!isRH||os.lastSeenPhase===ph)&&Array.isArray(os.modules)&&os.modules.includes(nm))occ++;}rKey=nm+"#"+occ;const st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[rKey]==="string")u=st._aid_slot_uids[rKey];else{for(const os of Object.values(p.slots)){if(os&&os.slotKey===rKey&&typeof os.uid==="string"){u=os.uid;break;}}}if(!u){let cand=vmUid;if(p.slots[cand]||p.order.includes(cand)){const sl=nm.replace(/[^a-z0-9]/g,"").slice(0,8)||"mod";let sq=occ+1;cand="slot-"+sl+"-"+sq;while(p.slots[cand]||p.order.includes(cand)){sq++;cand="slot-"+sl+"-"+sq;}}u=cand;}if(st){st._aid_slot_uids??={};st._aid_slot_uids[rKey]=u;}}actUid=u;if(typeof globalThis!=="undefined")globalThis._aid_vm_slot_uid=u;const inst=spec.instanceId||u;if(!p.order.includes(u))p.order.push(u);const sr=p.slots[u]??={uid:u,name:nm,buildType:bt,modules:[],provides:[],active:[],yielded:[],cmds:[],lastSeenTurn:tk};sr.lastSeenTurn=tk;sr.lastSeenPhase=ph;if(rKey)sr.slotKey=rKey;if(!sr.modules.includes(nm))sr.modules.push(nm);for(const c of cmds)if(!sr.cmds.includes(c))sr.cmds.push(c);const actCap=[],yld=[];for(const cap of prov){const own=p.owners[cap];if(own&&(own.slotUid!==u||(spec.instanceId&&own.instanceId!==inst))){yld.push(cap);if(!sr.yielded.includes(cap))sr.yielded.push(cap);p.collisions.push({capability:cap,primarySlot:own.slotUid,primaryModule:own.moduleName,yieldedSlot:u,yieldedModule:nm});}else{p.owners[cap]={slotUid:u,moduleName:nm,instanceId:inst};actCap.push(cap);if(!sr.active.includes(cap))sr.active.push(cap);}}p.modules[nm]={name:nm,version:ver,buildType:bt,slotUid:u,prefix:spec.prefix||null,aliases:spec.aliases||[],description:spec.description||null,provides:prov,diagText:spec.diagText||(nm+" v"+ver+" ["+bt+"]")};if(spec.scrubInContext===false)p.modules[nm].scrubInContext=false;if(Array.isArray(spec.scrubPatterns)){const sp=spec.scrubPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,8);if(sp.length)p.modules[nm].scrubPatterns=sp;}if(spec.interop&&typeof spec.interop==="object"){const io={};if(Number.isInteger(spec.interop.turnHold))io.turnHold=spec.interop.turnHold;if(Array.isArray(spec.interop.foreignPatterns)){const fp=spec.interop.foreignPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,16);if(fp.length)io.foreignPatterns=fp;}if(Object.keys(io).length)p.modules[nm].interop=io;}if(Array.isArray(spec.configCards))for(const rb of spec.configCards){const b=sb(rb);if(b)p.cardRegistry[b]=nm;}this.write(p);return{slotUid:u,slotOrder:p.order.indexOf(u)+1,active:actCap,yielded:yld,isColliding:yld.length>0,collisions:p.collisions,packet:p};}};})();`;
+                const compactClientJs = `globalThis.AID_CSCP=(function(){const V=${CSCP_VERSION},PV=${JSON.stringify(CSCP_PROTOCOL_VERSION)},GH=${JSON.stringify(GIT_HASH)},BT=${JSON.stringify(BUILD_TIME)},S="\\u200D\\u200C\\u200D",E="\\u200D\\u200B\\u200D",DK="github.com/viosca/aid-modules";function sb(t){return String(t||"").replace(/\\s*\\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\\]\\s*$/i,"").replace(/\\s+/g," ").trim();}function ser(o){const j=JSON.stringify(o).replace(/[\\u0080-\\uFFFF]/g,c=>"\\\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));let b="";for(let i=0;i<j.length;i++){const c=j.charCodeAt(i)&255;for(let k=7;k>=0;k--)b+=((c>>k)&1)?"\\u200C":"\\u200B";}return S+b+E;}function des(s){if(typeof s!=="string")return null;const i=s.indexOf(S);if(i===-1)return null;const e=s.indexOf(E,i+3);if(e===-1)return null;const b=s.slice(i+3,e);if(!b.length||b.length%8)return null;let j="";for(let k=0;k<b.length;k+=8){let v=0;for(let m=0;m<8;m++)v=(v<<1)|(b[k+m]==="\\u200C"?1:0);j+=String.fromCharCode(v);}return JSON.parse(j);}function stripStamp(s){if(typeof s!=="string")return"";const i=s.indexOf(S);if(i===-1)return s;const e=s.indexOf(E,i+3);return e===-1?s.slice(0,i):s.slice(0,i)+s.slice(e+3);}function isDed(c){if(!c||typeof c!=="object")return false;const b=sb(c.title);return(c.type==="SysConfig"&&b.toLowerCase()==="system modules")||/^Configure\\s+System\\s+Modules$/i.test(b)||(typeof c.keys==="string"&&stripStamp(c.keys).includes(DK));}function recCfg(p,sc){if(!p||!p.cardRegistry||!Array.isArray(sc))return;for(const[rb,om]of Object.entries(p.cardRegistry)){const b=sb(rb),ol=String(om||"").toLowerCase().trim();if(!b||!ol)continue;const ok=Boolean((p.modules&&p.modules[ol])||(p.slots&&Object.values(p.slots).some(s=>s&&Array.isArray(s.modules)&&s.modules.includes(ol))));if(!ok){const tl=b.toLowerCase();for(const c of sc){if(!c||typeof c.title!=="string"||(c.type!=="SysConfig"&&!/^Configure\\s+/i.test(c.title)))continue;if(sb(c.title).replace(/^Configure\\s+/i,"").trim().toLowerCase()===tl){c.title=b+" [Disabled]";c.type="SysConfig";}}}}}function getSC(){return typeof storyCards!=="undefined"&&Array.isArray(storyCards)?storyCards:(Array.isArray(globalThis.storyCards)?globalThis.storyCards:null);}function getSt(){return typeof state!=="undefined"&&state&&typeof state==="object"?state:(globalThis.state&&typeof globalThis.state==="object"?globalThis.state:null);}function getTP(){const inf=typeof info!=="undefined"&&info?info:globalThis.info;const h=typeof history!=="undefined"&&Array.isArray(history)?history:globalThis.history;return[(inf&&typeof inf.actionCount==="number")?inf.actionCount:0,h?h.length:0];}function getTK(){const p=getTP();return p[0]+":"+p[1];}function isFresh(lk){if(!lk||typeof lk!=="object")return false;const[act,h]=getTP();if(lk.t===act+":"+h)return true;if(typeof lk.act==="number"&&typeof lk.h==="number")return lk.act===act&&(h===lk.h||h===lk.h+1);return false;}function sameOwn(lk,u,m,p){if(!lk||typeof lk!=="object")return false;if(u&&lk.slotUid===u)return true;if(m&&lk.moduleName){const mn=String(m).toLowerCase().trim();if(String(lk.moduleName).toLowerCase().trim()===mn){const cols=p&&Array.isArray(p.collisions)?p.collisions:[];if(!cols.some(c=>c&&(c.primaryModule===mn||c.yieldedModule===mn)))return true;}}return false;}const vmUid="slot-"+Math.random().toString(36).slice(2,8);let actUid=null;return{version:V,protocolVersion:PV,gitHash:GH,buildTime:BT,fromDLL:true,serialize:ser,deserialize:des,stripStamp,getTurnKey:getTK,getSlotUid(m){if(actUid)return actUid;if(typeof globalThis!=="undefined"&&globalThis._aid_vm_slot_uid)return globalThis._aid_vm_slot_uid;if(m){const k=String(m).toLowerCase().trim()+"#0",st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[k]==="string")return st._aid_slot_uids[k];}return vmUid;},read(){const sc=getSC();if(sc){for(const c of sc){if(isDed(c)&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}}return globalThis._AID_CSCP_PACKET||null;},write(p){globalThis._AID_CSCP_PACKET=p;const sc=getSC();if(!sc)return p;const enc=ser(p);let tc=sc.find(c=>isDed(c))||sc.find(c=>c&&typeof c.keys==="string"&&c.keys.includes(S))||sc.find(c=>c&&c.type==="SysConfig")||sc.find(c=>c&&typeof c.title==="string"&&c.title.includes("Configure"));if(tc){tc.keys=stripStamp(tc.keys)+enc;return p;}return p;},claimCommand(cName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.cmd={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,cmd:String(cName||"")};this.write(p);return p.cmd;},getCommand(){const p=this.read();return(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null;},isForeignCommand(u,m){const p=this.read(),c=(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null,me=u||this.getSlotUid();return Boolean(c&&!sameOwn(c,me,m,p));},claimTask(tName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,pr=typeof opts.priority==="number"?opts.priority:10,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}},ex=(p.task&&isFresh(p.task))?p.task:null;if(ex&&!sameOwn(ex,u,opts.moduleName,p)&&(typeof ex.priority==="number"?ex.priority:10)>=pr)return{granted:false,holder:ex};p.task={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,task:String(tName||""),priority:pr};this.write(p);return{granted:true,holder:p.task};},getTask(){const p=this.read();return(p&&p.task&&isFresh(p.task))?p.task:null;},isForeignTask(u,m){const p=this.read(),t=(p&&p.task&&isFresh(p.task))?p.task:null,me=u||this.getSlotUid();return Boolean(t&&!sameOwn(t,me,m,p));},clearTask(u,m){const p=this.read(),me=u||this.getSlotUid();if(p&&p.task&&sameOwn(p.task,me,m,p)){delete p.task;this.write(p);return true;}return false;},setShellTurn(env,o={}){const tk=getTK(),p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.shell={t:tk,a:env&&env.a?String(env.a).slice(0,40):null,r:env&&env.r?env.r:{0:"default",1:"default",2:"default",3:"llm"},m:env&&env.m?env.m:{},...(env&&Array.isArray(env.e)&&env.e.length?{e:env.e.slice(0,6)}:{}),c:env&&env.c?String(env.c):null};this.write(p,{createCard:o.createCard!==undefined?o.createCard:false});return p.shell;},getShellTurn(){const p=this.read(),tk=getTK();return(p&&p.shell&&p.shell.t===tk)?p.shell:null;},announce(spec,opts={}){if(!spec||!spec.name)throw new Error("name required");const[act,hLen]=getTP(),tk=act+":"+hLen,ph=opts.phase||"init",nm=String(spec.name).toLowerCase().trim(),ver=String(spec.version||"1.0.0").trim(),bt=String(spec.buildType||"modular").toLowerCase().trim(),prov=Array.isArray(spec.provides)&&spec.provides.length?spec.provides.map(x=>String(x).toLowerCase().trim()):[nm],cmds=[];if(spec.prefix)cmds.push(spec.prefix);if(Array.isArray(spec.aliases))for(const al of spec.aliases)if(al&&!cmds.includes(al))cmds.push(al);if(Array.isArray(spec.commands))for(const c of spec.commands)if(c&&!cmds.includes(c))cmds.push(c);let p=this.read()||{v:V,t:tk,p:ph,mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.slots??={};p.modules??={};p.order??=[];p.lastOrder??=[];p.owners??={};p.collisions??=[];p.cardRegistry??={};const isRH=(ph==="input"||ph==="context"||ph==="output");if(isRH&&(p.t!==tk||p.p!==ph)){const[pAct,pH]=String(p.t||"0:0").split(":").map(Number);const sameT=pAct===act&&(hLen===pH||hLen===pH+1);const fwd=(p.p==="init")||(p.p==="input"&&(ph==="context"||ph==="output"))||(p.p==="context"&&ph==="output");if(!sameT||!fwd){delete p.cmd;delete p.task;}if(!sameT||!fwd||ph!=="input"){delete p.shell;}if((p.p==="input"||p.p==="context"||p.p==="output")&&p.order.length){p.lastOrder=[...p.order];if(p.t!==tk||(p.p==="context"&&ph==="output")){const surv=new Set(p.lastOrder);for(const ou of Object.keys(p.slots))if(!surv.has(ou)&&(p.slots[ou].lastSeenTurn!==tk||(p.p==="context"&&ph==="output")))delete p.slots[ou];for(const[mk,mv]of Object.entries(p.modules))if(mv&&mv.slotUid&&!p.slots[mv.slotUid])delete p.modules[mk];recCfg(p,getSC());}}p.t=tk;p.p=ph;p.order=[];p.owners={};p.collisions=[];for(const s of Object.values(p.slots)){s.active=[];s.yielded=[];}}let u=opts.slotUid||actUid||(typeof globalThis!=="undefined"?globalThis._aid_vm_slot_uid:null)||null,rKey=null;if(!u){let occ=0;for(const ou of p.order){const os=p.slots[ou];if(os&&os.lastSeenTurn===tk&&(!isRH||os.lastSeenPhase===ph)&&Array.isArray(os.modules)&&os.modules.includes(nm))occ++;}rKey=nm+"#"+occ;const st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[rKey]==="string")u=st._aid_slot_uids[rKey];else{for(const os of Object.values(p.slots)){if(os&&os.slotKey===rKey&&typeof os.uid==="string"){u=os.uid;break;}}}if(!u){let cand=vmUid;if(p.slots[cand]||p.order.includes(cand)){const sl=nm.replace(/[^a-z0-9]/g,"").slice(0,8)||"mod";let sq=occ+1;cand="slot-"+sl+"-"+sq;while(p.slots[cand]||p.order.includes(cand)){sq++;cand="slot-"+sl+"-"+sq;}}u=cand;}if(st){st._aid_slot_uids??={};st._aid_slot_uids[rKey]=u;}}actUid=u;if(typeof globalThis!=="undefined")globalThis._aid_vm_slot_uid=u;const inst=spec.instanceId||u;if(!p.order.includes(u))p.order.push(u);const sr=p.slots[u]??={uid:u,name:nm,buildType:bt,modules:[],provides:[],active:[],yielded:[],cmds:[],lastSeenTurn:tk};sr.lastSeenTurn=tk;sr.lastSeenPhase=ph;if(rKey)sr.slotKey=rKey;if(!sr.modules.includes(nm))sr.modules.push(nm);for(const c of cmds)if(!sr.cmds.includes(c))sr.cmds.push(c);const actCap=[],yld=[];for(const cap of prov){const own=p.owners[cap];if(own&&(own.slotUid!==u||(spec.instanceId&&own.instanceId!==inst))){yld.push(cap);if(!sr.yielded.includes(cap))sr.yielded.push(cap);p.collisions.push({capability:cap,primarySlot:own.slotUid,primaryModule:own.moduleName,yieldedSlot:u,yieldedModule:nm});}else{p.owners[cap]={slotUid:u,moduleName:nm,instanceId:inst};actCap.push(cap);if(!sr.active.includes(cap))sr.active.push(cap);}}p.modules[nm]={name:nm,version:ver,buildType:bt,slotUid:u,prefix:spec.prefix||null,aliases:spec.aliases||[],description:spec.description||null,provides:prov,diagText:spec.diagText||(nm+" v"+ver+" ["+bt+"]")};if(spec.scrubInContext===false)p.modules[nm].scrubInContext=false;if(Array.isArray(spec.scrubPatterns)){const sp=spec.scrubPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,8);if(sp.length)p.modules[nm].scrubPatterns=sp;}if(spec.interop&&typeof spec.interop==="object"){const io={};if(Number.isInteger(spec.interop.turnHold))io.turnHold=spec.interop.turnHold;if(Array.isArray(spec.interop.foreignPatterns)){const fp=spec.interop.foreignPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,16);if(fp.length)io.foreignPatterns=fp;}if(Object.keys(io).length)p.modules[nm].interop=io;}if(Array.isArray(spec.configCards))for(const rb of spec.configCards){const b=sb(rb);if(b)p.cardRegistry[b]=nm;}this.write(p);return{slotUid:u,slotOrder:p.order.indexOf(u)+1,active:actCap,yielded:yld,isColliding:yld.length>0,collisions:p.collisions,packet:p};}};})();`;
                 this._dllFrame = encodeDLL(compactClientJs);
             }
             return this._dllFrame;
@@ -801,6 +2016,27 @@
             return false;
         }
 
+        setShellTurn(env, options = {}) {
+            const tk = getTurnKey();
+            const packet = this.read() || this.createEmptyPacket();
+            packet.shell = {
+                t: tk,
+                a: env && env.a ? String(env.a).slice(0, 40) : null,
+                r: env && env.r ? env.r : { 0: "default", 1: "default", 2: "default", 3: "llm" },
+                m: env && env.m ? env.m : {},
+                ...(env && Array.isArray(env.e) && env.e.length > 0 ? { e: env.e.slice(0, 6) } : {}),
+                c: env && env.c ? String(env.c) : null
+            };
+            this.write(packet, { createCard: options.createCard !== undefined ? options.createCard : false });
+            return packet.shell;
+        }
+
+        getShellTurn() {
+            const packet = this.read();
+            const tk = getTurnKey();
+            return (packet && packet.shell && packet.shell.t === tk) ? packet.shell : null;
+        }
+
         announce(spec, options = {}) {
             if (!spec || typeof spec !== "object" || !spec.name) {
                 throw new Error("[AID-CSCP] announce() requires a spec object with a 'name' property");
@@ -851,6 +2087,9 @@
                 if (!sameTurn || !forwardPhase) {
                     delete packet.cmd;
                     delete packet.task;
+                }
+                if (!sameTurn || !forwardPhase || phase !== "input") {
+                    delete packet.shell;
                 }
                 if ((packet.p === "input" || packet.p === "context" || packet.p === "output") && packet.order.length > 0) {
                     packet.lastOrder = [...packet.order];
@@ -1087,17 +2326,21 @@
 
 (function(root, factory) {
     if (typeof module === "object" && module.exports) {
-        const cscp = require("./cscp-client");
+        const cscp = root.AID_CSCP || require("./cscp-client");
         module.exports = factory(cscp);
+        root.AID = module.exports;
     } else {
         root.AID = factory(root.AID_CSCP);
     }
 })(typeof globalThis !== "undefined" ? globalThis : this, function(cscpInstance) {
     "use strict";
 
-    const VERSION = "1.2.1";
-    const GIT_HASH = "370bc4e";
-    const BUILD_TIME = "2026-12-15 17:40:59 UTC";
+    const Stdio = (typeof globalThis !== "undefined" && globalThis.AIDStdio)
+        ? globalThis.AIDStdio
+        : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
+    const VERSION = "1.3.0";
+    const GIT_HASH = "057e00a";
+    const BUILD_TIME = "2026-12-21 04:01:40 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -1420,106 +2663,26 @@
          * (e.g. `> [AI, ...] Author as Ben: /aid-modules -h.`).
          */
         _unwrapCommandInput(rawInput) {
-            if (typeof rawInput !== "string") return "";
-            let str = rawInput.trim();
-            const sayMatch = str.match(/(?:^|\n)(?:>\s*)?(?:[^\n"“]+?)\s*(?:says?|asks?|exclaims?|shouts?),?\s*["“]([\s\S]*?)["”][\s.!?]*$/i);
-            if (sayMatch) {
-                str = sayMatch[1].trim();
-                if (str.startsWith("/") && (str.match(/"/g) || []).length % 2 === 1) {
-                    str += '"';
-                }
-            } else {
-                const doMatchWithGt = str.match(/^(?:>\s*)(?:[^\n/]+?\s+)?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
-                if (doMatchWithGt) {
-                    str = doMatchWithGt[1].trim();
-                } else {
-                    const doMatchRaw = str.match(/^(?:(?:\[[^\]]*\]\s*)*(?:Author\s+as\s+[^\n/]+?\s+)?|(?:You:?\s+))?(\/[a-zA-Z][a-zA-Z0-9_-]*(?:[\s\S]*?)?)$/i);
-                    if (doMatchRaw) {
-                        str = doMatchRaw[1].trim();
-                    }
-                }
+            if (Stdio && typeof Stdio.unwrapCommandInput === "function") {
+                return Stdio.unwrapCommandInput(rawInput);
             }
-            str = str.replace(/(?<=\S)(?<!-)[.!?,;:)]+$/, "");
-            return str;
+            return String(rawInput || "").trim();
         }
 
         _parseRedirections(rawInput) {
-            if (typeof globalThis !== "undefined" && globalThis.AIDGetopt && typeof globalThis.AIDGetopt.parseRedirections === "function") {
-                return globalThis.AIDGetopt.parseRedirections(rawInput);
+            if (Stdio && typeof Stdio.parseRedirections === "function") {
+                return Stdio.parseRedirections(rawInput);
             }
-            const redirects = { 0: "default", 1: "action", 2: "toast", 3: "llm" };
-            if (typeof rawInput !== "string" || !rawInput.includes(">")) {
-                return { cleanArgs: typeof rawInput === "string" ? rawInput : "", redirects };
-            }
-            const normDest = d => {
-                const s = String(d || "").toLowerCase();
-                if (s === "action" || s === "out") return "action";
-                if (s === "toast" || s === "err") return "toast";
-                if (s === "llm" || s === "ai" || s === "ctx") return "llm";
-                if (s === "null" || s === "none" || s === "/dev/null") return "null";
-                return null;
-            };
-            const rSingle = /^([0-3])?>(&[0-3]|action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
-            const rBoth = /^&>(action|toast|llm|ai|ctx|null|none|\/dev\/null)$/i;
-            const rEcho = /^>([+-])(action|toast|llm|ai|ctx|err|out|null|none|\/dev\/null)$/i;
-            const toks = rawInput.match(/"[^"]*"|'[^']*'|[^\s]+/g) || [];
-            const kept = [];
-            for (const t of toks) {
-                if (!(t.startsWith('"') || t.startsWith("'"))) {
-                    const me = rEcho.exec(t);
-                    if (me) {
-                        const dest = normDest(me[2]);
-                        if (dest) { redirects[0] = me[1] === "-" ? "null" : "action"; redirects[1] = dest; continue; }
-                    }
-                    const mb = rBoth.exec(t);
-                    if (mb) {
-                        const dest = normDest(mb[1]);
-                        if (dest) { redirects[1] = dest; redirects[2] = dest; continue; }
-                    }
-                    const ms = rSingle.exec(t);
-                    if (ms) {
-                        const src = ms[1] !== undefined ? Number(ms[1]) : 1;
-                        const rhs = ms[2];
-                        const dest = rhs.startsWith("&")
-                            ? (redirects[Number(rhs.slice(1))] === "default" ? "action" : redirects[Number(rhs.slice(1))])
-                            : normDest(rhs);
-                        if (dest) { redirects[src] = dest; continue; }
-                    }
-                }
-                kept.push(t);
-            }
-            return { cleanArgs: kept.join(" "), redirects };
+            return { cleanArgs: typeof rawInput === "string" ? rawInput : "", redirects: { 0: "default", 1: "action", 2: "toast", 3: "llm" }, meta: {}, applied: [], errors: [] };
         }
 
         _routeOutput(streams, fd, st) {
             const inf = typeof info !== "undefined" ? info : globalThis.info;
-            if (typeof globalThis !== "undefined" && globalThis.AIDGetopt && typeof globalThis.AIDGetopt.routeOutput === "function") {
-                return globalThis.AIDGetopt.routeOutput(streams, fd, { state: st, info: inf });
+            const cards = typeof storyCards !== "undefined" ? storyCards : globalThis.storyCards;
+            if (Stdio && typeof Stdio.routeOutput === "function") {
+                return Stdio.routeOutput(streams, fd, { state: st, info: inf, storyCards: cards });
             }
-            const r = { 1: fd[1] || "action", 2: fd[2] || "toast", 3: fd[3] || "llm" };
-            const buckets = { action: [], toast: [], llm: [] };
-            const push = (dest, val) => {
-                if (typeof val !== "string" || !val.trim() || dest === "null") return;
-                if (buckets[dest]) buckets[dest].push(val.trim());
-            };
-            push(r[1], streams.stdout);
-            push(r[2], streams.stderr);
-            push(r[3], streams.llm);
-            const actionText = buckets.action.join("\n");
-            const toastText = buckets.toast.join("\n");
-            const llmText = buckets.llm.join("\n");
-            if (toastText && st && typeof st === "object") {
-                const turn = Number.isInteger(inf?.actionCount) ? inf.actionCount : -1;
-                const same = st._aid_toast_turn === turn && typeof st.message === "string" && st.message.trim() !== "";
-                const combined = same ? `${st.message.trimEnd()}\n${toastText}` : toastText;
-                st.message = combined.length > 1000 ? `${combined.slice(0, 997)}...` : combined;
-                st._aid_toast_turn = turn;
-                st._aid_toast_last = st.message;
-            }
-            if (llmText && st && st._aid_fd && Array.isArray(st._aid_fd.llmQueue)) {
-                st._aid_fd.llmQueue.push(llmText);
-            }
-            return { actionText, toastText, llmText };
+            return { actionText: "", toastText: "", llmText: "", cardWrites: 0, errors: [] };
         }
 
         _tokenizeShellArgs(rawStr) {
@@ -1697,7 +2860,7 @@
                     .sort((a, b) => b.length - a.length)
                     .map(c => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
                 const cmdAlt = escaped.join("|");
-                const lineRe = new RegExp(`(?:^|\\n)(?:>[^\\n]*?\\s|>\\s*)?"?(?:${cmdAlt})(?=\\s|$|[."'!?,;:])[^\\n]*(?:\\n[\\u200B-\\u200D]+)?`, "gi");
+                const lineRe = new RegExp(`(?:^|\\n)(?:>[^\\n]*?\\s|>\\s*)?["'\u201C\u201D\u2018\u2019]?(?:${cmdAlt})(?=\\s|$|[."'!?,;:])[^\\n]*(?:\\n[\\u200B-\\u200D]+)?`, "gi");
                 const next = out.replace(lineRe, "\n");
                 if (next !== out) { out = next; changed = true; }
             }
@@ -1725,47 +2888,45 @@
             const st = getState();
             const inf = typeof info !== "undefined" ? info : globalThis.info;
             const curTurn = Number.isInteger(inf?.actionCount) ? inf.actionCount : -1;
+            const cards = typeof storyCards !== "undefined" ? storyCards : globalThis.storyCards;
+            const env = { state: st, info: inf, storyCards: cards, cscp: this.cscp };
             if (phase === "input") {
                 if (st) {
                     delete st._aid_modules_cmd_out;
                     delete st._aid_modules_rerender_cmd;
                     delete st._aid_modules_saw_context;
-                    if (st._aid_fd && (st._aid_fd.turn !== curTurn || curTurn === -1)) {
-                        delete st._aid_fd;
-                    }
                 }
+                const turnCtx = Stdio && typeof Stdio.beginModuleInput === "function"
+                    ? Stdio.beginModuleInput("aid-modules", inText, env)
+                    : null;
                 const execRes = this._executeCommandWithFd(inText);
                 if (execRes !== null) {
-                    const { output: cmdOut, fd, trimmed } = execRes;
-                    const allowAiTurn = fd[1] === "llm" || fd[0] === "llm";
-                    if (!allowAiTurn && this.cscp && typeof this.cscp.claimCommand === "function") {
-                        this.cscp.claimCommand("/aid-modules", {
-                            slotUid: this.cscp.getSlotUid(),
-                            moduleName: "aid-modules"
+                    const { output: cmdOut } = execRes;
+                    const isPrint = /^\/(?:printf?)(?:\s|$)/i.test(turnCtx ? turnCtx.cleanCommand : this._unwrapCommandInput(inText));
+                    if (st) {
+                        st._aid_modules_rerender_cmd = inText;
+                        if (!isPrint) st._aid_modules_cmd_out = cmdOut;
+                    }
+                    if (Stdio && turnCtx && typeof Stdio.commitModuleCommand === "function") {
+                        return Stdio.commitModuleCommand("aid-modules", turnCtx, {
+                            env,
+                            rawInput: inText,
+                            stdout: cmdOut,
+                            smartDefaultNullStdin: isPrint,
+                            prefix: "/aid-modules",
+                            slotUid: this.cscp && typeof this.cscp.getSlotUid === "function" ? this.cscp.getSlotUid() : undefined
                         });
                     }
-                    if (st) {
-                        st._aid_fd = {
-                            turn: curTurn,
-                            ownerMod: "aid-modules",
-                            redirects: fd,
-                            allowAiTurn,
-                            toastQueue: fd[0] === "toast" ? [trimmed] : [],
-                            llmQueue: [
-                                ...(fd[0] === "llm" ? [trimmed] : []),
-                                ...(fd[1] === "llm" && cmdOut ? [cmdOut] : [])
-                            ],
-                            flushed: { context: false, output: false }
-                        };
-                        st._aid_modules_rerender_cmd = inText;
-                        if (!allowAiTurn) {
-                            st._aid_modules_cmd_out = cmdOut;
-                        }
-                    }
-                    if (fd[0] === "null" || fd[0] === "toast" || fd[0] === "llm") {
-                        return "\u200B";
-                    }
                     return inText;
+                }
+                if (turnCtx && turnCtx.isSlash && this.cscp && typeof this.cscp.setShellTurn === "function" && (!this.cscp.isForeignCommand || !this.cscp.isForeignCommand())) {
+                    this.cscp.setShellTurn({
+                        a: turnCtx.actor || null,
+                        r: turnCtx.redirects,
+                        m: turnCtx.meta,
+                        e: turnCtx.errors && turnCtx.errors.length ? turnCtx.errors : undefined,
+                        c: null
+                    });
                 }
                 return inText;
             }
@@ -1774,37 +2935,36 @@
                     st._aid_modules_saw_context = true;
                 }
                 const pkt = this.cscp && typeof this.cscp.read === "function" ? this.cscp.read() : null;
-                let nextText = this._scrubContextCommands(inText, pkt);
-                if (st && st._aid_fd && st._aid_fd.turn === curTurn && !st._aid_fd.flushed.context && st._aid_fd.llmQueue.length > 0) {
-                    st._aid_fd.flushed.context = true;
-                    const injected = `\n<SYSTEM>\n[Command Output]\n${st._aid_fd.llmQueue.join("\n")}\n</SYSTEM>\n`;
-                    return [`${String(nextText || "")}${injected}`, inStop];
+                const nextText = this._scrubContextCommands(inText, pkt);
+                if (Stdio && typeof Stdio.flushModuleContext === "function") {
+                    return Stdio.flushModuleContext("aid-modules", nextText, inStop, env);
                 }
                 return [nextText, inStop];
             }
             if (phase === "output") {
-                const fdObj = st && st._aid_fd && st._aid_fd.turn === curTurn ? st._aid_fd : null;
-                if (fdObj && fdObj.ownerMod === "aid-modules" && !fdObj.flushed.output) {
-                    fdObj.flushed.output = true;
-                    if (fdObj.toastQueue.length > 0) {
-                        this._routeOutput({ stderr: fdObj.toastQueue.join("\n") }, { 1: "action", 2: "toast", 3: "llm" }, st);
-                    }
-                    let out = st._aid_modules_cmd_out || "";
+                const fdObj = st && st._aid_fd && st._aid_fd.ownerMod === "aid-modules" ? st._aid_fd : null;
+                if (fdObj && !fdObj.flushed.output) {
+                    let refreshedOut;
                     const rerenderCmd = st._aid_modules_rerender_cmd;
                     const sawContext = Boolean(st._aid_modules_saw_context);
                     delete st._aid_modules_cmd_out;
                     delete st._aid_modules_rerender_cmd;
                     delete st._aid_modules_saw_context;
-                    if (sawContext && rerenderCmd && !fdObj.allowAiTurn) {
+                    if (sawContext && rerenderCmd && !fdObj.allowAiTurn && !/^\/(?:printf?)(?:\s|$)/i.test(fdObj.cleanCommand || "")) {
                         const refreshed = this.executeCommandString(rerenderCmd);
-                        if (refreshed !== null) out = refreshed;
+                        if (refreshed !== null) refreshedOut = refreshed;
                     }
-                    if (!fdObj.allowAiTurn) {
-                        const routed = this._routeOutput({ stdout: out }, fdObj.redirects, st);
-                        if (fdObj.redirects[1] === "action") {
-                            return `${routed.actionText.trim()}\n`;
+                    if (Stdio && typeof Stdio.flushModuleOutput === "function") {
+                        const outRes = Stdio.flushModuleOutput("aid-modules", inText, env, refreshedOut !== undefined ? { stdout: refreshedOut } : {});
+                        if (outRes.handled) {
+                            if (!fdObj.allowAiTurn && fdObj.redirects[1] === "action" && outRes.text.trim()) {
+                                return `${outRes.text.trim()}\n`;
+                            }
+                            if (!fdObj.allowAiTurn && fdObj.redirects[1] !== "action" && outRes.text === "\u200B") {
+                                return typeof inText === "string" && inText.trim() ? inText : " ";
+                            }
+                            return outRes.text;
                         }
-                        return typeof inText === "string" && inText.trim() ? inText : " ";
                     }
                     return inText;
                 }

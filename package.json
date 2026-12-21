@@ -1,11 +1,11 @@
 {
   "name": "aid-modules",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Standard module registry, CSCP cross-slot server/client, and discovery contract for AI Dungeon scripts",
   "main": "src/aid-modules.js",
   "scripts": {
     "build": "node scripts/build.js",
-    "test": "node scripts/build.js && node test/test_aid_modules.js && node test/test_cscp.js",
+    "test": "node scripts/build.js && node test/test_aid_modules.js && node test/test_cscp.js && node test/test_shell_modular.js",
     "test:live": "node test/live/run.js"
   },
   "devDependencies": {

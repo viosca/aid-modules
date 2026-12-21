@@ -10,6 +10,8 @@ const ROOT_DIR = path.resolve(__dirname, "..");
 const SRC_PATH = path.join(ROOT_DIR, "src", "aid-modules.js");
 const CLIENT_SRC_PATH = path.join(ROOT_DIR, "src", "cscp-client.js");
 const LOADER_SRC_PATH = path.join(ROOT_DIR, "src", "cscp-loader.js");
+const STDIO_SIBLING_PATH = path.resolve(ROOT_DIR, "..", "aid-stdio", "library-aid-stdio.js");
+const STDIO_VENDOR_PATH = path.join(ROOT_DIR, "vendor", "aid-stdio", "library-aid-stdio.js");
 const OUTPUT_LIB_PATH = path.join(ROOT_DIR, "library-aid-modules.js");
 const OUTPUT_LOADER_PATH = path.join(ROOT_DIR, "library-cscp-loader.js");
 const PKG_PATH = path.join(ROOT_DIR, "package.json");
@@ -102,7 +104,15 @@ function main() {
 
 `;
 
-    const finalLibraryCode = banner + stampedServer;
+    if (fs.existsSync(STDIO_SIBLING_PATH)) {
+        fs.mkdirSync(path.dirname(STDIO_VENDOR_PATH), { recursive: true });
+        fs.copyFileSync(STDIO_SIBLING_PATH, STDIO_VENDOR_PATH);
+    }
+    const stdioCode = fs.existsSync(STDIO_VENDOR_PATH)
+        ? fs.readFileSync(STDIO_VENDOR_PATH, "utf8").trimEnd() + "\n\n"
+        : "";
+
+    const finalLibraryCode = banner + stdioCode + stampedServer;
 
     try {
         new vm.Script(finalLibraryCode);
