@@ -1,11 +1,11 @@
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.0.0 (841da7c)
-// Built: 2026-12-21 04:01:14 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.0.0 (a6537b5)
+// Built: 2026-12-21 04:13:14 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
-const AID_STDIO_VERSION = "1.0.0";
-const AID_STDIO_GIT_HASH = "841da7c";
-const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
+var AID_STDIO_VERSION = "1.0.0";
+var AID_STDIO_GIT_HASH = "a6537b5";
+var AID_STDIO_TIMESTAMP = "2026-12-21 04:13:14 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -1173,11 +1173,12 @@ const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
                 actor: fdState.actor,
                 isCommand: true
             });
-            if (fdState.mirrorActionToToast && fdState.redirects[1] === "action" && fdState.redirects[2] !== "null" && routed.actionText) {
+            const isActionOut = fdState.redirects[1] === "action" || fdState.redirects[1] === "default";
+            if (fdState.mirrorActionToToast && isActionOut && fdState.redirects[2] !== "null" && routed.actionText) {
                 emitToast(routed.actionText, env, { actor: fdState.actor, isCommand: true });
             }
             delete st._aid_fd;
-            const outText = fdState.redirects[1] === "action"
+            const outText = isActionOut
                 ? routed.actionText
                 : (routed.actionText || "\u200B");
             return { handled: true, text: outText };

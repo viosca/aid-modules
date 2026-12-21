@@ -1,11 +1,11 @@
 # AID-Modules (AM) — Test Results
 
 - **Status:** PASS
-- **Timestamp:** `2026-12-15T16:48:54.797Z` (started `2026-12-15T16:47:21.721Z`)
-- **Version:** `v1.2.1` | **Branch:** `feat/fd-redirection` | **Git:** `f629876`
-- **Build:** 2026-12-15 16:47:16 UTC
-- **Runtime:** aid-modules v1.2.0 (f629876) [2026-12-15 16:47:16 UTC] {slot-drs6tb}
-- **Draft Testbed:** Scenario `9UXfQMk_kN2K` / Adventure `CLetPiMf8AM0`
+- **Timestamp:** `2026-12-21T04:03:05.075Z` (started `2026-12-21T04:01:44.827Z`)
+- **Version:** `v1.3.0` | **Branch:** `feat/aid-stdio-mp` | **Git:** `057e00a`
+- **Build:** 2026-12-21 04:01:40 UTC
+- **Runtime:** aid-modules v1.3.0 (057e00a) [2026-12-21 04:01:40 UTC] {slot-qs661b}
+- **Draft Testbed:** Scenario `9UXfQMk_kN2K` / Adventure `6NKV9tk4jwVR`
 
 ## Unit Suites
 - test_aid_modules.js
