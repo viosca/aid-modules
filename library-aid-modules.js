@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.3.0)
 //
-//   Build Generation: 2026-12-21 04:01:40 UTC
-//   Git Commit:       057e00a
+//   Build Generation: 2026-12-21 04:09:59 UTC
+//   Git Commit:       a18a3eb
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -18,13 +18,13 @@
 // ============================================================================
 
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.0.0 (841da7c)
-// Built: 2026-12-21 04:01:14 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.0.0 (0abdda9)
+// Built: 2026-12-21 04:09:21 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
-const AID_STDIO_VERSION = "1.0.0";
-const AID_STDIO_GIT_HASH = "841da7c";
-const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
+var AID_STDIO_VERSION = "1.0.0";
+var AID_STDIO_GIT_HASH = "0abdda9";
+var AID_STDIO_TIMESTAMP = "2026-12-21 04:09:21 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -1192,11 +1192,12 @@ const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
                 actor: fdState.actor,
                 isCommand: true
             });
-            if (fdState.mirrorActionToToast && fdState.redirects[1] === "action" && fdState.redirects[2] !== "null" && routed.actionText) {
+            const isActionOut = fdState.redirects[1] === "action" || fdState.redirects[1] === "default";
+            if (fdState.mirrorActionToToast && isActionOut && fdState.redirects[2] !== "null" && routed.actionText) {
                 emitToast(routed.actionText, env, { actor: fdState.actor, isCommand: true });
             }
             delete st._aid_fd;
-            const outText = fdState.redirects[1] === "action"
+            const outText = isActionOut
                 ? routed.actionText
                 : (routed.actionText || "\u200B");
             return { handled: true, text: outText };
@@ -1277,8 +1278,8 @@ const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "057e00a";
-    const BUILD_TIME = "2026-12-21 04:01:40 UTC";
+    const GIT_HASH = "a18a3eb";
+    const BUILD_TIME = "2026-12-21 04:09:59 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -2339,8 +2340,8 @@ const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
         ? globalThis.AIDStdio
         : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
     const VERSION = "1.3.0";
-    const GIT_HASH = "057e00a";
-    const BUILD_TIME = "2026-12-21 04:01:40 UTC";
+    const GIT_HASH = "a18a3eb";
+    const BUILD_TIME = "2026-12-21 04:09:59 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -2828,6 +2829,12 @@ const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
 
         _scrubContextCommands(text, packet) {
             if (typeof text !== "string" || !text) return text;
+            const stashedCmdOutputs = [];
+            let out = text.replace(/<SYSTEM>\s*\[Command Output\][\s\S]*?<\/SYSTEM>/g, m => {
+                const key = `\u200B__AM_CMD_OUT_${stashedCmdOutputs.length}__\u200B`;
+                stashedCmdOutputs.push(m);
+                return key;
+            });
             const cmds = new Set(["/aid-modules", "/aid-module", "/print", "/printf"]);
             const customPatterns = [];
             const collectMod = (mod) => {
@@ -2853,7 +2860,6 @@ const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
                 for (const mod of Object.values(packet.modules)) collectMod(mod);
             }
 
-            let out = text;
             let changed = false;
             if (cmds.size > 0) {
                 const escaped = Array.from(cmds)
@@ -2879,6 +2885,11 @@ const AID_STDIO_TIMESTAMP = "2026-12-21 04:01:14 UTC";
 
             if (changed) {
                 out = out.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+            }
+            if (stashedCmdOutputs.length > 0) {
+                for (let i = 0; i < stashedCmdOutputs.length; i++) {
+                    out = out.replace(`\u200B__AM_CMD_OUT_${i}__\u200B`, stashedCmdOutputs[i]);
+                }
             }
             return out;
         }

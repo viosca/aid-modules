@@ -523,6 +523,12 @@
 
         _scrubContextCommands(text, packet) {
             if (typeof text !== "string" || !text) return text;
+            const stashedCmdOutputs = [];
+            let out = text.replace(/<SYSTEM>\s*\[Command Output\][\s\S]*?<\/SYSTEM>/g, m => {
+                const key = `\u200B__AM_CMD_OUT_${stashedCmdOutputs.length}__\u200B`;
+                stashedCmdOutputs.push(m);
+                return key;
+            });
             const cmds = new Set(["/aid-modules", "/aid-module", "/print", "/printf"]);
             const customPatterns = [];
             const collectMod = (mod) => {
@@ -548,7 +554,6 @@
                 for (const mod of Object.values(packet.modules)) collectMod(mod);
             }
 
-            let out = text;
             let changed = false;
             if (cmds.size > 0) {
                 const escaped = Array.from(cmds)
@@ -574,6 +579,11 @@
 
             if (changed) {
                 out = out.replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "");
+            }
+            if (stashedCmdOutputs.length > 0) {
+                for (let i = 0; i < stashedCmdOutputs.length; i++) {
+                    out = out.replace(`\u200B__AM_CMD_OUT_${i}__\u200B`, stashedCmdOutputs[i]);
+                }
             }
             return out;
         }
