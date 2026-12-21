@@ -2,8 +2,10 @@
 
 All notable changes to **AID-Modules** are documented in this file.
 
-## [Unreleased]
+## [1.3.0] — 2026-12-21
 ### Added
+- **`AIDStdio` & `AIDMp` Integration:** Bundled shared `AIDStdio` (`library-aid-stdio.js`) for FD 0–4 redirections, Story Card output (`>>card` / `4>card`), actor-scoped toasts (`>toast(actor)`), and multiplayer roster discovery.
+- **CSCP Shell Turn & `shell-llm` Arbitration:** Synced `setShellTurn` / `getShellTurn` and `packet.shell` pruning in `cscp-client.js`, and added `shell-llm` task lock coordination.
 - **Shell FD Redirections & Utilities:** Added `/print`, `/printf`, and FD redirection support (`0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`) on `/aid-modules` (`f629876`).
 - **Generic CSCP `spec.interop`:** Added `turnHold` and `foreignPatterns` in CSCP `announce()` and compact DLL client (`e019cac`).
 - **`onModelContext` Command Scrubbing:** Automatically scrubs `/aid-modules`, `/print`, `/printf`, AM banners, and registered modules' `prefix`/`aliases` (with `scrubInContext: false` opt-out and `scrubPatterns`) from `onModelContext` `text` (`c64c7da`).
