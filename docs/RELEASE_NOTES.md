@@ -1,4 +1,4 @@
-# Release Kit — AID-Modules (`v1.2.1`)
+# Release Kit — AID-Modules (`v1.3.0`)
 
 > Scenario ID: [`jHwEbn7_bYGC`](https://play.aidungeon.com/scenario/jHwEbn7_bYGC)  
 > Every field below is placed in a fenced code block for one-click copying.
@@ -12,7 +12,7 @@ AID-Modules
 
 ## 2. Scenario Description
 ```text
-Standard module registry, CSCP v1.2 cross-slot turn arbitration, /print & /printf, FD redirections, and onModelContext command scrubbing (v1.2.1). Place in Slot 1 when stacking Entity Cards & Inner Entity (no AID-Getopt slot needed).
+Standard module registry, CSCP v1.2 cross-slot turn arbitration, AID-Stdio FD 0–4 redirections, Multiplayer roster, /print & /printf, and onModelContext command scrubbing (v1.3.0). Place in Slot 1 when stacking Entity Cards, Inner Entity, & AID-LSI.
 ```
 
 ## 2b. Scenario Markdown Description (Full)
@@ -63,28 +63,28 @@ Place **AID-Modules** in **Slot 1** (the very top) of your AI Dungeon Script Man
 
 ### Update Title
 ```text
-v1.2.1 — /print & /printf, FD Redirections, Context Scrubbing & CSCP Interop
+v1.3.0 — AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arbitration & Context Scrubbing
 ```
 
 ### Update Body
 ```markdown
+• Bundled `AID-Stdio` (`AIDStdio` + `AIDMp`) for full `FD 0–4` redirections (`0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`) and Multiplayer roster discovery.
+• Added CSCP `setShellTurn` / `getShellTurn` + `packet.shell` pruning and `shell-llm` task lock coordination across slots.
 • Added `/print` and `/printf` shell utilities with smart-default `0>null` echo suppression.
-• Added shell FD redirections (`0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`) to `/aid-modules`.
-• Added automatic `onModelContext` command scrubbing: strips `/aid-modules`, `/print`, `/printf`, AM banners, and registered modules' `prefix`/`aliases` from `Recent Story:` (supports `scrubInContext: false` opt-out and `scrubPatterns`).
-• Added generic CSCP `spec.interop` (`turnHold`, `foreignPatterns`) and `docs/MODULE_INTEROP_HOWTO.md` for 3rd-party module authors.
+• Added automatic `onModelContext` command scrubbing and generic CSCP `spec.interop` (`turnHold`, `foreignPatterns`) + `docs/MODULE_INTEROP_HOWTO.md`.
 ```
 
 ---
 
 ## 4. Discord Announcement (< 2,000 chars)
 ```markdown
-📦 **AID-Modules v1.2.1 Released**
+📦 **AID-Modules v1.3.0 Released**
 
 **What's New:**
-• **`/print` & `/printf`:** New built-in shell commands with smart-default `0>null` echo suppression (`>+action` keeps echo, `>-toast` routes silently to toast, `>llm` injects into context).
-• **FD Redirections on `/aid-modules`:** Supports `0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`.
-• **Automatic `onModelContext` Command Scrubbing:** Strips `/aid-modules`, `/print`, `/printf`, AM banners, and registered modules' `prefix`/`aliases` from `Recent Story:` so slash commands never leak to the LLM on `continue`.
-• **Generic CSCP `spec.interop`:** Supports `turnHold` and `foreignPatterns` for 3rd-party scripts + a new porting guide (`docs/MODULE_INTEROP_HOWTO.md`).
+• **`AID-Stdio` & `AID-MP` Built-In (`FD 0–4`):** Full redirections (`0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`) plus multiplayer player-roster discovery.
+• **CSCP Shell Turn & `shell-llm` Lock:** Cross-slot `setShellTurn`/`getShellTurn` handoff and `shell-llm` task arbitration across `Entity Cards`, `Inner Entity`, and `AID-LSI`.
+• **`/print` & `/printf`:** Built-in shell utilities with smart-default `0>null` echo suppression (`>+action`, `>-toast`, `>llm`, `>>card`).
+• **Automatic `onModelContext` Scrubbing & `spec.interop`:** Strips slash commands/banners from context and coordinates `turnHold`/`foreignPatterns` with 3rd-party scripts.
 
 🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/jHwEbn7_bYGC>
 🔗 **GitHub:** <https://github.com/viosca/aid-modules>
@@ -96,18 +96,18 @@ v1.2.1 — /print & /printf, FD Redirections, Context Scrubbing & CSCP Interop
 
 ### Reddit Title
 ```text
-[Release] AID-Modules v1.2.1 — /print & /printf, FD Redirections, onModelContext Command Scrubbing & CSCP Interop
+[Release] AID-Modules v1.3.0 — Shared AID-Stdio (FD 0–4), Multiplayer Roster, CSCP Shell Arbitration & Context Scrubbing
 ```
 
 ### Reddit Body
 ```markdown
-**AID-Modules v1.2.1** is live! Place it in **Slot 1** when stacking **Entity Cards (`v3.1.0`)**, **Inner Entity (`v3.2.0`)**, or other CSCP-compatible scripts.
+**AID-Modules v1.3.0** is live! Place it in **Slot 1** when stacking **Entity Cards (`v3.1.0`)**, **Inner Entity (`v3.2.0`)**, **AID-LSI (`v1.0.0`)**, or other CSCP-compatible scripts.
 
 ### What's New
-* **`/print` & `/printf` Utilities:** Smart-default `0>null` echo suppression (`>+action` echoes first, `>-toast` sends to toast silently, `>llm` injects into `onModelContext`).
-* **FD Redirections on `/aid-modules`:** Supports `0>null`, `>toast`, `>llm`, `>-toast`, `>+action`, `2>null`, and `&>toast`.
-* **Automatic `onModelContext` Command Scrubbing:** Automatically strips prior `/aid-modules`, `/print`, `/printf`, AM banners, and registered modules' `prefix`/`aliases` from `Recent Story:` so slash commands don't leak into future `continue` turns (`scrubInContext: false` opt-out and `scrubPatterns` supported).
-* **Generic CSCP `spec.interop`:** `turnHold` and `foreignPatterns` support + [`docs/MODULE_INTEROP_HOWTO.md`](https://github.com/viosca/aid-modules/blob/main/docs/MODULE_INTEROP_HOWTO.md) for 3rd-party authors.
+* **`AID-Stdio` & `AID-MP` Built-In (`FD 0–4`):** Supports `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, and `4>card` plus multiplayer roster discovery (`https://github.com/viosca/aid-stdio`).
+* **CSCP Shell Turn & `shell-llm` Arbitration:** Cross-slot `setShellTurn`/`getShellTurn` handoff and `shell-llm` task lock coordination.
+* **`/print` & `/printf` Utilities:** Smart-default `0>null` echo suppression (`>+action` echoes first, `>-toast` sends to toast silently, `>llm` injects into `onModelContext`, `>>card` writes to Story Cards).
+* **Automatic `onModelContext` Command Scrubbing & `spec.interop`:** Strips prior slash commands from context and supports `turnHold`/`foreignPatterns` for 3rd-party modules (`docs/MODULE_INTEROP_HOWTO.md`).
 
 🔗 **GitHub (MIT, unminified):** https://github.com/viosca/aid-modules
 ```
