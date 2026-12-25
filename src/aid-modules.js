@@ -647,6 +647,23 @@
                 return [nextText, inStop];
             }
             if (phase === "output") {
+                if (st && !(st._aid_fd && st._aid_fd.redirects && st._aid_fd.redirects[2] === "null")) {
+                    const bootKey = `aid-modules@${VERSION}:${GIT_HASH}`;
+                    st._aid_boot_toasts ??= {};
+                    if (!st._aid_boot_toasts[bootKey]) {
+                        st._aid_boot_toasts[bootKey] = true;
+                        const bootMsg = `aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} loaded`;
+                        if (Stdio && typeof Stdio.emitToast === "function") {
+                            Stdio.emitToast(bootMsg, env);
+                        } else if (Array.isArray(st.message)) {
+                            st.message.push({ text: bootMsg });
+                        } else if (typeof st.message === "string" && st.message.trim()) {
+                            if (!st.message.includes(bootMsg)) st.message = `${st.message.trimEnd()}\n${bootMsg}`;
+                        } else {
+                            st.message = bootMsg;
+                        }
+                    }
+                }
                 const fdObj = st && st._aid_fd && st._aid_fd.ownerMod === "aid-modules" ? st._aid_fd : null;
                 if (fdObj && !fdObj.flushed.output) {
                     let refreshedOut;

@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.3.0)
 //
-//   Build Generation: 2026-12-21 04:13:15 UTC
-//   Git Commit:       832c0dd
+//   Build Generation: 2026-12-25 06:22:56 UTC
+//   Git Commit:       11a226e
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -18,13 +18,13 @@
 // ============================================================================
 
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.0.0 (a6537b5)
-// Built: 2026-12-21 04:13:14 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.0.0 (1a6c021)
+// Built: 2026-12-22 08:12:27 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
 var AID_STDIO_VERSION = "1.0.0";
-var AID_STDIO_GIT_HASH = "a6537b5";
-var AID_STDIO_TIMESTAMP = "2026-12-21 04:13:14 UTC";
+var AID_STDIO_GIT_HASH = "1a6c021";
+var AID_STDIO_TIMESTAMP = "2026-12-22 08:12:27 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -1278,8 +1278,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-21 04:13:14 UTC";
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "832c0dd";
-    const BUILD_TIME = "2026-12-21 04:13:15 UTC";
+    const GIT_HASH = "11a226e";
+    const BUILD_TIME = "2026-12-25 06:22:56 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -2340,8 +2340,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-21 04:13:14 UTC";
         ? globalThis.AIDStdio
         : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
     const VERSION = "1.3.0";
-    const GIT_HASH = "832c0dd";
-    const BUILD_TIME = "2026-12-21 04:13:15 UTC";
+    const GIT_HASH = "11a226e";
+    const BUILD_TIME = "2026-12-25 06:22:56 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -2953,6 +2953,23 @@ var AID_STDIO_TIMESTAMP = "2026-12-21 04:13:14 UTC";
                 return [nextText, inStop];
             }
             if (phase === "output") {
+                if (st && !(st._aid_fd && st._aid_fd.redirects && st._aid_fd.redirects[2] === "null")) {
+                    const bootKey = `aid-modules@${VERSION}:${GIT_HASH}`;
+                    st._aid_boot_toasts ??= {};
+                    if (!st._aid_boot_toasts[bootKey]) {
+                        st._aid_boot_toasts[bootKey] = true;
+                        const bootMsg = `aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} loaded`;
+                        if (Stdio && typeof Stdio.emitToast === "function") {
+                            Stdio.emitToast(bootMsg, env);
+                        } else if (Array.isArray(st.message)) {
+                            st.message.push({ text: bootMsg });
+                        } else if (typeof st.message === "string" && st.message.trim()) {
+                            if (!st.message.includes(bootMsg)) st.message = `${st.message.trimEnd()}\n${bootMsg}`;
+                        } else {
+                            st.message = bootMsg;
+                        }
+                    }
+                }
                 const fdObj = st && st._aid_fd && st._aid_fd.ownerMod === "aid-modules" ? st._aid_fd : null;
                 if (fdObj && !fdObj.flushed.output) {
                     let refreshedOut;
