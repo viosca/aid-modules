@@ -920,6 +920,11 @@
         diag: () => `aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} [${BUILD_TIME}]`
     }, { skipCSCP: true });
 
+    const ContainerCtor = (typeof globalThis !== "undefined" && typeof globalThis.Container === "function")
+        ? globalThis.Container
+        : (typeof require === "function" ? (() => { try { return require("../vendor/aid-stdio/library-aid-stdio.js")?.Container || globalThis.Container; } catch (_) { return null; } })() : null);
+    registry.Container = ContainerCtor || null;
+
     if (typeof globalThis !== "undefined") {
         globalThis.stop ??= false;
         globalThis.AID = registry;
