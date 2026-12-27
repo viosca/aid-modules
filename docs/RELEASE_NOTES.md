@@ -80,11 +80,8 @@ v1.3.1 — AID.Container, AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arb
 ```markdown
 📦 **AID-Modules v1.3.1 Released**
 
-**What's New:**
-• **`AID-Stdio`, `AID-MP`, & `AID.Container` Built-In:** Full `FD 0–4` redirections (`0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`), multiplayer roster discovery, and shared `Container` / `wrapContextLore`.
-• **CSCP Shell Turn & `shell-llm` Lock:** Cross-slot `setShellTurn`/`getShellTurn` handoff and `shell-llm` task arbitration across `Entity Cards`, `Inner Entity`, and `AID-LSI`.
-• **`/print` & `/printf`:** Built-in shell utilities with smart-default `0>null` echo suppression (`>+action`, `>-toast`, `>llm`, `>>card`).
-• **Automatic `onModelContext` Scrubbing & `spec.interop`:** Strips slash commands/banners from context and coordinates `turnHold`/`foreignPatterns` with 3rd-party scripts.
+**What's New (since v1.3.0):**
+• **Shared `AID.Container` & `AIDStdio.wrapContextLore()`:** Synced `aid-stdio v1.1.0` so downstream slots can containerize foreign Story Card lore cleanly in `onModelContext`.
 
 🔗 **AI Dungeon:** <https://play.aidungeon.com/scenario/jHwEbn7_bYGC>
 🔗 **GitHub:** <https://github.com/viosca/aid-modules>
