@@ -34,7 +34,7 @@ Use this checklist before every release across **AID-Getopt**, **AID-Modules**, 
   - `bL_qS9DsI5wI` — **Inner Entity (Minds)**
 - [ ] Never call `publishScenario` without explicit user `--force` confirmation.
 - [ ] Run **Check Rating** in the AI Dungeon editor UI (respecting the 10 checks / 24h quota).
-- [ ] Publish with `updateTier: "STANDARD"` (or `"MAJOR"` for breaking milestones) and paste the per-scenario Update Title & Body into the follower post.
+- [ ] Publish with `updateTier: "STANDARD"` (or `"MAJOR"` for breaking milestones) and paste **incremental-only** Update Title & Body (changes since the previous release) into the follower post.
 
 ## 5. Community Announcements
 - [ ] Post **only the incremental delta since the previous announced release** for Discord (< 2,000 chars) and Reddit—do not restate features from prior releases, and keep patch/sync bumps brief.
