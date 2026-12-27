@@ -68,7 +68,7 @@ v1.3.0 — AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arbitration & Cont
 
 ### Update Body
 ```markdown
-• Bundled `AID-Stdio` (`AIDStdio` + `AIDMp`) for full `FD 0–4` redirections (`0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`) and Multiplayer roster discovery.
+• Bundled `AID-Stdio` (`AIDStdio` + `AIDMp` + `Container`) for full `FD 0–4` redirections (`0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`), Multiplayer roster discovery, and `AID.Container` / `AIDStdio.wrapContextLore`.
 • Added CSCP `setShellTurn` / `getShellTurn` + `packet.shell` pruning and `shell-llm` task lock coordination across slots.
 • Added `/print` and `/printf` shell utilities with smart-default `0>null` echo suppression.
 • Added automatic `onModelContext` command scrubbing and generic CSCP `spec.interop` (`turnHold`, `foreignPatterns`) + `docs/MODULE_INTEROP_HOWTO.md`.
@@ -81,7 +81,7 @@ v1.3.0 — AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arbitration & Cont
 📦 **AID-Modules v1.3.0 Released**
 
 **What's New:**
-• **`AID-Stdio` & `AID-MP` Built-In (`FD 0–4`):** Full redirections (`0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`) plus multiplayer player-roster discovery.
+• **`AID-Stdio`, `AID-MP`, & `AID.Container` Built-In:** Full `FD 0–4` redirections (`0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`), multiplayer roster discovery, and shared `Container` / `wrapContextLore`.
 • **CSCP Shell Turn & `shell-llm` Lock:** Cross-slot `setShellTurn`/`getShellTurn` handoff and `shell-llm` task arbitration across `Entity Cards`, `Inner Entity`, and `AID-LSI`.
 • **`/print` & `/printf`:** Built-in shell utilities with smart-default `0>null` echo suppression (`>+action`, `>-toast`, `>llm`, `>>card`).
 • **Automatic `onModelContext` Scrubbing & `spec.interop`:** Strips slash commands/banners from context and coordinates `turnHold`/`foreignPatterns` with 3rd-party scripts.
@@ -104,7 +104,7 @@ v1.3.0 — AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arbitration & Cont
 **AID-Modules v1.3.0** is live! Place it in **Slot 1** when stacking **Entity Cards (`v3.1.0`)**, **Inner Entity (`v3.2.0`)**, **AID-LSI (`v1.0.0`)**, or other CSCP-compatible scripts.
 
 ### What's New
-* **`AID-Stdio` & `AID-MP` Built-In (`FD 0–4`):** Supports `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, and `4>card` plus multiplayer roster discovery (`https://github.com/viosca/aid-stdio`).
+* **`AID-Stdio`, `AID-MP`, & `AID.Container` Built-In:** Supports `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, and `4>card`, multiplayer roster discovery, and `Container` / `wrapContextLore` (`https://github.com/viosca/aid-stdio`).
 * **CSCP Shell Turn & `shell-llm` Arbitration:** Cross-slot `setShellTurn`/`getShellTurn` handoff and `shell-llm` task lock coordination.
 * **`/print` & `/printf` Utilities:** Smart-default `0>null` echo suppression (`>+action` echoes first, `>-toast` sends to toast silently, `>llm` injects into `onModelContext`, `>>card` writes to Story Cards).
 * **Automatic `onModelContext` Command Scrubbing & `spec.interop`:** Strips prior slash commands from context and supports `turnHold`/`foreignPatterns` for 3rd-party modules (`docs/MODULE_INTEROP_HOWTO.md`).
