@@ -1,4 +1,4 @@
-# Release Kit — AID-Modules (`v1.3.0`)
+# Release Kit — AID-Modules (`v1.3.1`)
 
 > Scenario ID: [`jHwEbn7_bYGC`](https://play.aidungeon.com/scenario/jHwEbn7_bYGC)  
 > Every field below is placed in a fenced code block for one-click copying.
@@ -12,7 +12,7 @@ AID-Modules
 
 ## 2. Scenario Description
 ```text
-Standard module registry, CSCP v1.2 cross-slot turn arbitration, AID-Stdio FD 0–4 redirections, Multiplayer roster, /print & /printf, and onModelContext command scrubbing (v1.3.0). Place in Slot 1 when stacking Entity Cards, Inner Entity, & AID-LSI.
+Standard module registry, CSCP v1.2 cross-slot turn arbitration, AID-Stdio FD 0–4 redirections, AID.Container, Multiplayer roster, /print & /printf, and onModelContext command scrubbing (v1.3.1). Place in Slot 1 when stacking Entity Cards, Inner Entity, & AID-LSI.
 ```
 
 ## 2b. Scenario Markdown Description (Full)
@@ -63,7 +63,7 @@ Place **AID-Modules** in **Slot 1** (the very top) of your AI Dungeon Script Man
 
 ### Update Title
 ```text
-v1.3.0 — AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arbitration & Context Scrubbing
+v1.3.1 — AID.Container, AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arbitration & Context Scrubbing
 ```
 
 ### Update Body
@@ -78,7 +78,7 @@ v1.3.0 — AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arbitration & Cont
 
 ## 4. Discord Announcement (< 2,000 chars)
 ```markdown
-📦 **AID-Modules v1.3.0 Released**
+📦 **AID-Modules v1.3.1 Released**
 
 **What's New:**
 • **`AID-Stdio`, `AID-MP`, & `AID.Container` Built-In:** Full `FD 0–4` redirections (`0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, `4>card`), multiplayer roster discovery, and shared `Container` / `wrapContextLore`.
@@ -96,12 +96,12 @@ v1.3.0 — AID-Stdio FD 0–4, Multiplayer Roster, CSCP Shell Arbitration & Cont
 
 ### Reddit Title
 ```text
-[Release] AID-Modules v1.3.0 — Shared AID-Stdio (FD 0–4), Multiplayer Roster, CSCP Shell Arbitration & Context Scrubbing
+[Release] AID-Modules v1.3.1 — AID.Container, Shared AID-Stdio (FD 0–4), Multiplayer Roster, CSCP Shell Arbitration & Context Scrubbing
 ```
 
 ### Reddit Body
 ```markdown
-**AID-Modules v1.3.0** is live! Place it in **Slot 1** when stacking **Entity Cards (`v3.1.0`)**, **Inner Entity (`v3.2.0`)**, **AID-LSI (`v1.0.0`)**, or other CSCP-compatible scripts.
+**AID-Modules v1.3.1** is live! Place it in **Slot 1** when stacking **Entity Cards (`v3.2.0`)**, **Inner Entity (`v3.2.1`)**, **AID-LSI (`v1.0.0`)**, or other CSCP-compatible scripts.
 
 ### What's New
 * **`AID-Stdio`, `AID-MP`, & `AID.Container` Built-In:** Supports `0>null`, `>toast(actor)`, `>llm`, `>-toast`, `>+action`, `2>null`, `>>card`, and `4>card`, multiplayer roster discovery, and `Container` / `wrapContextLore` (`https://github.com/viosca/aid-stdio`).
