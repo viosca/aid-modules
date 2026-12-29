@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.3.1)
 //
-//   Build Generation: 2026-12-29 08:22:13 UTC
-//   Git Commit:       7ede2b8
+//   Build Generation: 2026-12-29 22:17:14 UTC
+//   Git Commit:       512353f
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -18,13 +18,13 @@
 // ============================================================================
 
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.1.0 (9a069cc)
-// Built: 2026-12-29 08:22:13 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.1.0 (561790f)
+// Built: 2026-12-29 22:16:29 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
 var AID_STDIO_VERSION = "1.1.0";
-var AID_STDIO_GIT_HASH = "9a069cc";
-var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
+var AID_STDIO_GIT_HASH = "561790f";
+var AID_STDIO_TIMESTAMP = "2026-12-29 22:16:29 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -485,7 +485,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
     "use strict";
 
     const RUNTIME_KEY = "_AID_DICT_RUNTIME";
-    const SECTION_HEADER_RX = /^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)\s*:$/i;
+    const SECTION_HEADER_RX = /^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)(?:\s*\[([a-z0-9_,\s*-]+)\])?\s*:$/i;
     const META_LINE_RX = /^#?\s*(id|version|lang|priority|mode)\s*:\s*(.+)$/i;
     const DISABLED_TITLE_RX = /\[(?:OFF|Disabled)\]\s*$/i;
 
@@ -521,21 +521,40 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
             .replace(/^-+|-+$/g, "") || "unnamed-pack";
     }
 
-    function normalizeLang(raw) {
+    function normalizeLangToken(raw) {
         const s = String(raw || "").trim().toLowerCase().replace(/_/g, "-");
         if (!s || s === "all" || s === "any") return "*";
         return s;
     }
 
+    function normalizeLang(raw) {
+        const str = String(raw || "").trim();
+        if (!str) return "*";
+        if (str.includes(",")) {
+            const tokens = str.split(",").map(normalizeLangToken).filter(Boolean);
+            if (!tokens.length) return "*";
+            return tokens.includes("*") ? "*" : [...new Set(tokens)].join(",");
+        }
+        return normalizeLangToken(str);
+    }
+
     function langMatches(packLang, activeLang, includeEn) {
-        const pLang = normalizeLang(packLang);
-        const aLang = normalizeLang(activeLang);
-        if (pLang === "*" || aLang === "*") return true;
-        if (pLang === aLang) return true;
-        const pBase = pLang.split("-")[0];
-        const aBase = aLang.split("-")[0];
-        if (pBase && aBase && pBase === aBase) return true;
-        if (includeEn && pBase === "en") return true;
+        const pRaw = normalizeLang(packLang);
+        const aRaw = normalizeLang(activeLang);
+        if (pRaw === "*" || aRaw === "*") return true;
+        const pTokens = pRaw.split(",");
+        const aTokens = aRaw.split(",");
+        for (const pLang of pTokens) {
+            if (pLang === "*") return true;
+            const pBase = pLang.split("-")[0];
+            if (includeEn && pBase === "en") return true;
+            for (const aLang of aTokens) {
+                if (aLang === "*") return true;
+                if (pLang === aLang) return true;
+                const aBase = aLang.split("-")[0];
+                if (pBase && aBase && pBase === aBase) return true;
+            }
+        }
         return false;
     }
 
@@ -582,7 +601,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
             if (!/^(?:Loca-?LoLa|Localized\s+Languages)\b/i.test(title)) continue;
             if (DISABLED_TITLE_RX.test(title)) continue;
             const entry = String(c.entry || "");
-            const m = entry.match(/(?:ISO\s*Code\s*:\s*([a-z0-9-]+)|Active\s+Language\s*:[^\n(]*\(([a-z0-9-]+)\))/i);
+            const m = entry.match(/(?:(?:ISO|Language)\s*Code\s*:\s*([a-z0-9-]+)|Active\s+Language\s*:[^\n(]*\(([a-z0-9-]+)\))/i);
             if (m && (m[1] || m[2])) {
                 return normalizeLang(m[1] || m[2]);
             }
@@ -689,7 +708,15 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
 
     function unquoteValue(raw) {
         const s = String(raw || "").trim();
-        if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+        if (s.startsWith('"') && s.endsWith('"') && s.length >= 2) {
+            return s.slice(1, -1).replace(/\\([nrt"\\])/g, (_, ch) => {
+                if (ch === "n") return "\n";
+                if (ch === "r") return "\r";
+                if (ch === "t") return "\t";
+                return ch;
+            });
+        }
+        if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) {
             return s.slice(1, -1);
         }
         return s;
@@ -719,6 +746,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
     function parseSubsetYamlBody(body, packId, defaultMode, warnings) {
         const dicts = Object.create(null);
         let curNs = null;
+        let curSec = null;
         const lines = String(body || "").split(/\r?\n/);
 
         for (let idx = 0; idx < lines.length; idx++) {
@@ -726,25 +754,32 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
             const trimmed = rawLine.trim();
             if (!trimmed || trimmed.startsWith("#")) continue;
 
-            // Unindented `<domain>.<key>:` header
+            // Unindented `<domain>.<key>:` or `<domain>.<key> [lang1,lang2]:` header
             if (!/^\s/.test(rawLine)) {
                 const secMatch = trimmed.match(SECTION_HEADER_RX);
                 if (secMatch) {
                     curNs = secMatch[1].toLowerCase();
-                    if (!dicts[curNs]) {
-                        dicts[curNs] = { op: defaultMode, add: [], remove: [], map: null };
+                    const secLang = secMatch[2] ? normalizeLang(secMatch[2]) : null;
+                    if (!Array.isArray(dicts[curNs])) {
+                        dicts[curNs] = [];
                     }
+                    let existing = dicts[curNs].find(s => s.lang === secLang);
+                    if (!existing) {
+                        existing = { lang: secLang, op: defaultMode, add: [], remove: [], map: null };
+                        dicts[curNs].push(existing);
+                    }
+                    curSec = existing;
                     continue;
                 }
             }
 
-            if (!curNs) {
+            if (!curNs || !curSec) {
                 if (META_LINE_RX.test(trimmed)) continue;
                 warnings.push({ packId, line: idx + 1, text: trimmed.slice(0, 80), reason: "Content outside namespace section" });
                 continue;
             }
 
-            const sec = dicts[curNs];
+            const sec = curSec;
             if (trimmed.startsWith("+ ") || trimmed === "+") {
                 const term = unquoteValue(trimmed.slice(1));
                 if (term) sec.add.push(term);
@@ -759,7 +794,40 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
             const kvMatch = trimmed.match(/^([^:]+?)\s*:\s*(.*)$/);
             if (kvMatch) {
                 const k = unquoteValue(kvMatch[1]);
-                const v = unquoteValue(kvMatch[2]);
+                const rawVal = kvMatch[2].trim();
+                // YAML literal block scalar: `key: |`
+                if (rawVal === "|") {
+                    const keyIndent = (rawLine.match(/^\s*/) || [""])[0].length;
+                    const blockLines = [];
+                    let stripIndent = null;
+                    let j = idx + 1;
+                    for (; j < lines.length; j++) {
+                        const nextRaw = lines[j];
+                        if (!nextRaw.trim()) {
+                            blockLines.push(null);
+                            continue;
+                        }
+                        const lineIndent = (nextRaw.match(/^\s*/) || [""])[0].length;
+                        if (lineIndent <= keyIndent) break;
+                        if (stripIndent === null || lineIndent < stripIndent) {
+                            stripIndent = lineIndent;
+                        }
+                        blockLines.push(nextRaw);
+                    }
+                    while (blockLines.length > 0 && blockLines[blockLines.length - 1] === null) {
+                        blockLines.pop();
+                    }
+                    const joined = blockLines
+                        .map(l => (l === null ? "" : l.slice(stripIndent || 0)))
+                        .join("\n");
+                    if (k) {
+                        sec.map ??= Object.create(null);
+                        sec.map[k] = joined;
+                    }
+                    idx = j - 1;
+                    continue;
+                }
+                const v = unquoteValue(rawVal);
                 if (k.toLowerCase() === "mode" && (v === "merge" || v === "replace")) {
                     sec.op = v;
                 } else if (k) {
@@ -773,6 +841,20 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
         }
 
         return dicts;
+    }
+
+    function normalizeSingleSection(val, defaultMode) {
+        if (!val || typeof val !== "object") return null;
+        if (Array.isArray(val.add) || Array.isArray(val.remove) || val.op || val.map || Object.prototype.hasOwnProperty.call(val, "lang")) {
+            return {
+                lang: val.lang ? normalizeLang(val.lang) : null,
+                op: val.op === "replace" ? "replace" : (val.op === "remove" ? "remove" : defaultMode),
+                add: Array.isArray(val.add) ? val.add.map(String).filter(Boolean) : [],
+                remove: Array.isArray(val.remove) ? val.remove.map(String).filter(Boolean) : [],
+                map: (val.map && typeof val.map === "object") ? Object.assign(Object.create(null), val.map) : null
+            };
+        }
+        return { lang: null, op: defaultMode, add: [], remove: [], map: Object.assign(Object.create(null), val) };
     }
 
     function normalizePackSpec(raw, defaultPriority = 50, source = "code") {
@@ -789,18 +871,15 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
                 const ns = String(rawNs || "").trim().toLowerCase();
                 if (!ns) continue;
                 if (Array.isArray(val)) {
-                    dicts[ns] = { op: mode, add: val.map(String).filter(Boolean), remove: [], map: null };
-                } else if (val && typeof val === "object") {
-                    if (Array.isArray(val.add) || Array.isArray(val.remove) || val.op || val.map) {
-                        dicts[ns] = {
-                            op: val.op === "replace" ? "replace" : (val.op === "remove" ? "remove" : mode),
-                            add: Array.isArray(val.add) ? val.add.map(String).filter(Boolean) : [],
-                            remove: Array.isArray(val.remove) ? val.remove.map(String).filter(Boolean) : [],
-                            map: (val.map && typeof val.map === "object") ? Object.assign(Object.create(null), val.map) : null
-                        };
+                    if (val.length > 0 && typeof val[0] === "object" && val[0] !== null) {
+                        const secs = val.map(v => normalizeSingleSection(v, mode)).filter(Boolean);
+                        if (secs.length) dicts[ns] = secs;
                     } else {
-                        dicts[ns] = { op: mode, add: [], remove: [], map: Object.assign(Object.create(null), val) };
+                        dicts[ns] = [{ lang: null, op: mode, add: val.map(String).filter(Boolean), remove: [], map: null }];
                     }
+                } else if (val && typeof val === "object") {
+                    const sec = normalizeSingleSection(val, mode);
+                    if (sec) dicts[ns] = [sec];
                 }
             }
         }
@@ -938,49 +1017,53 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
         };
 
         for (const pack of matching) {
-            const sec = pack.dicts[key];
-            if (!sec) continue;
-            if (sec.op === "replace") {
-                list.length = 0;
-                seen.clear();
-                for (const k of Object.keys(map)) delete map[k];
-                trace.clear();
-            }
-            if (sec.op !== "remove" && Array.isArray(sec.add)) {
-                for (const rawTerm of sec.add) {
-                    const tok = normToken(rawTerm);
+            const rawSecs = pack.dicts[key];
+            const sections = Array.isArray(rawSecs) ? rawSecs : [rawSecs];
+            for (const sec of sections) {
+                if (!sec) continue;
+                if (!langMatches(sec.lang || pack.lang, activeLang, includeEn)) continue;
+                if (sec.op === "replace") {
+                    list.length = 0;
+                    seen.clear();
+                    for (const k of Object.keys(map)) delete map[k];
+                    trace.clear();
+                }
+                if (sec.op !== "remove" && Array.isArray(sec.add)) {
+                    for (const rawTerm of sec.add) {
+                        const tok = normToken(rawTerm);
+                        if (!tok) continue;
+                        const lKey = tok.toLowerCase();
+                        if (!seen.has(lKey)) {
+                            seen.set(lKey, list.length);
+                            list.push(tok);
+                        }
+                        const hist = trace.get(lKey) || [];
+                        hist.push(`+${pack.id}`);
+                        trace.set(lKey, hist);
+                    }
+                }
+                const removals = sec.op === "remove"
+                    ? [...(sec.add || []), ...(sec.remove || [])]
+                    : (sec.remove || []);
+                for (const rawRem of removals) {
+                    const tok = normToken(rawRem);
                     if (!tok) continue;
                     const lKey = tok.toLowerCase();
-                    if (!seen.has(lKey)) {
-                        seen.set(lKey, list.length);
-                        list.push(tok);
+                    if (seen.has(lKey)) {
+                        seen.delete(lKey);
                     }
                     const hist = trace.get(lKey) || [];
-                    hist.push(`+${pack.id}`);
+                    hist.push(`-${pack.id}`);
                     trace.set(lKey, hist);
+                    if (Object.prototype.hasOwnProperty.call(map, lKey)) {
+                        delete map[lKey];
+                    }
                 }
-            }
-            const removals = sec.op === "remove"
-                ? [...(sec.add || []), ...(sec.remove || [])]
-                : (sec.remove || []);
-            for (const rawRem of removals) {
-                const tok = normToken(rawRem);
-                if (!tok) continue;
-                const lKey = tok.toLowerCase();
-                if (seen.has(lKey)) {
-                    seen.delete(lKey);
-                }
-                const hist = trace.get(lKey) || [];
-                hist.push(`-${pack.id}`);
-                trace.set(lKey, hist);
-                if (Object.prototype.hasOwnProperty.call(map, lKey)) {
-                    delete map[lKey];
-                }
-            }
-            if (sec.map && typeof sec.map === "object") {
-                for (const [mk, mv] of Object.entries(sec.map)) {
-                    const mKey = lowercase ? String(mk).trim().toLowerCase() : String(mk).trim();
-                    if (mKey) map[mKey] = mv;
+                if (sec.map && typeof sec.map === "object") {
+                    for (const [mk, mv] of Object.entries(sec.map)) {
+                        const mKey = lowercase ? String(mk).trim().toLowerCase() : String(mk).trim();
+                        if (mKey) map[mKey] = mv;
+                    }
                 }
             }
         }
@@ -1044,14 +1127,29 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
     }
 
     function listPacks(opts = {}) {
-        return collectPacks(opts).map(p => ({
-            id: p.id,
-            version: p.version,
-            lang: p.lang,
-            priority: p.priority,
-            source: p.source,
-            namespaces: Object.keys(p.dicts || {})
-        }));
+        const activeLang = getActiveLang(opts);
+        const includeEn = Boolean(opts.includeEn);
+        const includeAll = Boolean(opts.includeAll);
+        const out = [];
+        for (const p of collectPacks(opts)) {
+            const activeNamespaces = [];
+            for (const [ns, rawSecs] of Object.entries(p.dicts || {})) {
+                const sections = Array.isArray(rawSecs) ? rawSecs : [rawSecs];
+                if (includeAll || sections.some(sec => sec && langMatches(sec.lang || p.lang, activeLang, includeEn))) {
+                    activeNamespaces.push(ns);
+                }
+            }
+            if (!includeAll && activeNamespaces.length === 0) continue;
+            out.push({
+                id: p.id,
+                version: p.version,
+                lang: p.lang,
+                priority: p.priority,
+                source: p.source,
+                namespaces: activeNamespaces
+            });
+        }
+        return out;
     }
 
     function explain(ns, opts = {}) {
@@ -2197,8 +2295,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "7ede2b8";
-    const BUILD_TIME = "2026-12-29 08:22:13 UTC";
+    const GIT_HASH = "512353f";
+    const BUILD_TIME = "2026-12-29 22:17:14 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -3263,8 +3361,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
         ? globalThis.AIDStdio
         : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
     const VERSION = "1.3.1";
-    const GIT_HASH = "7ede2b8";
-    const BUILD_TIME = "2026-12-29 08:22:13 UTC";
+    const GIT_HASH = "512353f";
+    const BUILD_TIME = "2026-12-29 22:17:14 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -3274,6 +3372,24 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
     // so the server exports the client DLL onto the carrier storyCard automatically.
     if (typeof cscpInstance.buildSelfDLLFrame === "function") {
         cscpInstance.buildSelfDLLFrame();
+    }
+
+    function amUi(key, fallback, vars) {
+        let tpl = fallback;
+        try {
+            const dict = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+            if (dict && typeof dict.getMap === "function") {
+                const map = dict.getMap("am.ui", {
+                    storyCards: getStoryCards() || [],
+                    lowercase: false
+                });
+                if (map && typeof map[key] === "string" && map[key]) {
+                    tpl = map[key];
+                }
+            }
+        } catch (_) {}
+        if (!vars || typeof tpl !== "string") return tpl;
+        return tpl.replace(/\{([a-z0-9_]+)\}/gi, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
     }
 
     function getStoryCards() {
@@ -3715,7 +3831,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
         _runCliAction(flags, operands) {
             const sub = (operands[0] || "").toLowerCase();
             if (flags.help || sub === "help") {
-                return [
+                const defaultHelp = [
                     "==================================================================",
                     "  📦 AID-Modules & CSCP Command Reference",
                     "==================================================================",
@@ -3732,6 +3848,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
                     "Displays all active AMS & CSCP-compliant modules across all adventure slots.",
                     "=================================================================="
                 ].join("\n");
+                return amUi("help", defaultHelp);
             }
             if (flags.version || sub === "version") {
                 return `📦 aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} [${BUILD_TIME}] (CSCP v${this.cscp.protocolVersion || "1.2.0"})`;
@@ -3881,7 +3998,10 @@ var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
                     st._aid_boot_toasts ??= {};
                     if (!st._aid_boot_toasts[bootKey]) {
                         st._aid_boot_toasts[bootKey] = true;
-                        const bootMsg = `aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} loaded`;
+                        const bootMsg = amUi("boot_loaded", "aid-modules v{version}{git} loaded", {
+                            version: VERSION,
+                            git: GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""
+                        });
                         if (Stdio && typeof Stdio.emitToast === "function") {
                             Stdio.emitToast(bootMsg, env);
                         } else if (Array.isArray(st.message)) {

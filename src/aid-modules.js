@@ -47,6 +47,24 @@
         cscpInstance.buildSelfDLLFrame();
     }
 
+    function amUi(key, fallback, vars) {
+        let tpl = fallback;
+        try {
+            const dict = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+            if (dict && typeof dict.getMap === "function") {
+                const map = dict.getMap("am.ui", {
+                    storyCards: getStoryCards() || [],
+                    lowercase: false
+                });
+                if (map && typeof map[key] === "string" && map[key]) {
+                    tpl = map[key];
+                }
+            }
+        } catch (_) {}
+        if (!vars || typeof tpl !== "string") return tpl;
+        return tpl.replace(/\{([a-z0-9_]+)\}/gi, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m));
+    }
+
     function getStoryCards() {
         if (typeof storyCards !== "undefined" && Array.isArray(storyCards)) return storyCards;
         if (typeof globalThis !== "undefined" && Array.isArray(globalThis.storyCards)) return globalThis.storyCards;
@@ -486,7 +504,7 @@
         _runCliAction(flags, operands) {
             const sub = (operands[0] || "").toLowerCase();
             if (flags.help || sub === "help") {
-                return [
+                const defaultHelp = [
                     "==================================================================",
                     "  📦 AID-Modules & CSCP Command Reference",
                     "==================================================================",
@@ -503,6 +521,7 @@
                     "Displays all active AMS & CSCP-compliant modules across all adventure slots.",
                     "=================================================================="
                 ].join("\n");
+                return amUi("help", defaultHelp);
             }
             if (flags.version || sub === "version") {
                 return `📦 aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} [${BUILD_TIME}] (CSCP v${this.cscp.protocolVersion || "1.2.0"})`;
@@ -652,7 +671,10 @@
                     st._aid_boot_toasts ??= {};
                     if (!st._aid_boot_toasts[bootKey]) {
                         st._aid_boot_toasts[bootKey] = true;
-                        const bootMsg = `aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} loaded`;
+                        const bootMsg = amUi("boot_loaded", "aid-modules v{version}{git} loaded", {
+                            version: VERSION,
+                            git: GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""
+                        });
                         if (Stdio && typeof Stdio.emitToast === "function") {
                             Stdio.emitToast(bootMsg, env);
                         } else if (Array.isArray(st.message)) {
