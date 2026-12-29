@@ -63,7 +63,7 @@ CSCP operates via two steganographic channels embedded invisibly inside AI Dunge
 ### 2.1 Carrier Card Resolution
 CSCP targets a control card to carry protocol frames:
 1. **Dedicated Carrier Card (Default):** A card titled `Configure \nSystem Modules`. Created or updated automatically by the CSCP host (`aid-modules`).
-2. **Shared Fallback Mode:** If dedicated cards are disabled or absent, CSCP can piggyback onto existing control cards (such as `Configure \nAuto-Cards` or `Configure \nEntity Cards`) without overwriting user lore.
+2. **Shared Fallback Mode:** If dedicated cards are disabled or absent, CSCP can piggyback onto existing control cards (such as `Configure \nAuto-Cards` or `Configure \nEntity Cards`) without overwriting user lore. `type: "SysDict"` dictionary cards are explicitly excluded from shared carrier selection so their `keys` remain empty.
 
 ### 2.2 Channel A: 16-Variation-Selector Binary DLL
 To provide downstream slots with full client capabilities without copying large libraries, the host compresses the client JavaScript into a binary **Dynamic Link Library (DLL)** using Unicode Variation Selectors:
@@ -179,6 +179,7 @@ if (cscp && typeof cscp.announce === "function") {
 | **`interop`** | `object` | No | Generic cross-slot interop metadata: `{ turnHold?: number, foreignPatterns?: string[] }` (max 16 patterns, `<= 160` chars each). |
 | **`scrubInContext`** | `boolean` | No | Defaults to `true`. Set `false` to opt out of automatic `onModelContext` slash-command scrubbing for this module's `prefix`/`aliases`. |
 | **`scrubPatterns`** | `string[]` | No | Optional regex pattern strings (max 8, `<= 160` chars each) for multi-line command output banners to scrub in `onModelContext`. |
+| **`lang`** | `string` | No | Optional active BCP-47 / ISO 639-1 language code broadcast to `AIDDict` consumers (e.g., `"es"`, `"de"`, `"ja"`). |
 
 ---
 
