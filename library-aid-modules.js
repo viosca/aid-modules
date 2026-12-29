@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.3.1)
 //
-//   Build Generation: 2026-12-27 10:35:16 UTC
-//   Git Commit:       322bd8e
+//   Build Generation: 2026-12-29 08:22:13 UTC
+//   Git Commit:       7ede2b8
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -18,13 +18,13 @@
 // ============================================================================
 
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.1.0 (00a20f0)
-// Built: 2026-12-27 10:34:59 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.1.0 (9a069cc)
+// Built: 2026-12-29 08:22:13 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
 var AID_STDIO_VERSION = "1.1.0";
-var AID_STDIO_GIT_HASH = "00a20f0";
-var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
+var AID_STDIO_GIT_HASH = "9a069cc";
+var AID_STDIO_TIMESTAMP = "2026-12-29 08:22:13 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -463,6 +463,638 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
 })(typeof globalThis !== "undefined" ? globalThis : this);
 
 /**
+ * AID-Dict — Modular Dictionary Pack Registry & Resolver for AI Dungeon
+ *
+ * Zero-dependency, QuickJS-safe, lazy per-namespace dictionary resolver supporting:
+ * - Built-in `common.*` canonical baseline (eliminates EC/IE cross-repo drift)
+ * - In-VM code packs (`globalThis.AID_DICTS` / `AIDDict.registerPack`)
+ * - Plaintext `SysDict` Story Cards (empty `keys` = zero LLM context leakage)
+ * - Strict subset-YAML (`<ns>:\n  + term\n  - term\n  k: v`) and JSON opt-in
+ * - Deterministic merge/replace/remove by `(priority asc, id asc)` and `lang`
+ * - Safe escaped RegExp & Unicode-aware word-boundary helpers
+ *
+ * License: MIT
+ */
+(function (root, factory) {
+    const api = factory();
+    if (typeof module === "object" && module.exports) {
+        module.exports = api;
+    }
+    root.AIDDict = api;
+})(typeof globalThis !== "undefined" ? globalThis : this, function () {
+    "use strict";
+
+    const RUNTIME_KEY = "_AID_DICT_RUNTIME";
+    const SECTION_HEADER_RX = /^([a-z][a-z0-9_]*\.[a-z][a-z0-9_]*)\s*:$/i;
+    const META_LINE_RX = /^#?\s*(id|version|lang|priority|mode)\s*:\s*(.+)$/i;
+    const DISABLED_TITLE_RX = /\[(?:OFF|Disabled)\]\s*$/i;
+
+    function getRuntime() {
+        const g = typeof globalThis !== "undefined" ? globalThis : {};
+        if (!g[RUNTIME_KEY] || typeof g[RUNTIME_KEY] !== "object") {
+            g[RUNTIME_KEY] = {
+                activeLang: null,
+                codePacks: new Map(),
+                resolved: new Map(),
+                cardCache: new Map(),
+                warnings: []
+            };
+        }
+        return g[RUNTIME_KEY];
+    }
+
+    function escapeRegExp(str) {
+        return String(str || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function foldAccent(str) {
+        return String(str || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    }
+
+    function slugifyId(raw) {
+        return String(raw || "")
+            .replace(/^Dict\s*Pack\s*:\s*/i, "")
+            .replace(/\s*\[(?:ON|OFF|Disabled|Active|Inactive)\]\s*$/i, "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, "-")
+            .replace(/^-+|-+$/g, "") || "unnamed-pack";
+    }
+
+    function normalizeLang(raw) {
+        const s = String(raw || "").trim().toLowerCase().replace(/_/g, "-");
+        if (!s || s === "all" || s === "any") return "*";
+        return s;
+    }
+
+    function langMatches(packLang, activeLang, includeEn) {
+        const pLang = normalizeLang(packLang);
+        const aLang = normalizeLang(activeLang);
+        if (pLang === "*" || aLang === "*") return true;
+        if (pLang === aLang) return true;
+        const pBase = pLang.split("-")[0];
+        const aBase = aLang.split("-")[0];
+        if (pBase && aBase && pBase === aBase) return true;
+        if (includeEn && pBase === "en") return true;
+        return false;
+    }
+
+    function fnv1a32(str) {
+        let h = 0x811c9dc5;
+        const s = String(str || "");
+        for (let i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 0x01000193);
+        }
+        return (h >>> 0).toString(16);
+    }
+
+    function getStoryCards(opts) {
+        if (opts && Array.isArray(opts.storyCards)) return opts.storyCards;
+        if (typeof storyCards !== "undefined" && Array.isArray(storyCards)) return storyCards;
+        if (typeof globalThis !== "undefined" && Array.isArray(globalThis.storyCards)) return globalThis.storyCards;
+        return [];
+    }
+
+    function detectCSCPActiveLang(opts) {
+        const cscp = (opts && opts.cscp)
+            || (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null);
+        if (cscp && typeof cscp.read === "function") {
+            try {
+                const pkt = cscp.read();
+                if (pkt && pkt.modules && typeof pkt.modules === "object") {
+                    for (const mod of Object.values(pkt.modules)) {
+                        if (mod && typeof mod.lang === "string" && mod.lang.trim()) {
+                            return normalizeLang(mod.lang);
+                        }
+                    }
+                }
+                if (pkt && typeof pkt.lang === "string" && pkt.lang.trim()) {
+                    return normalizeLang(pkt.lang);
+                }
+            } catch (_) {}
+        }
+        const cards = getStoryCards(opts);
+        for (const c of cards) {
+            if (!c || typeof c !== "object") continue;
+            if (String(c.type || "").trim() !== "SysConfig") continue;
+            const title = String(c.title || "").trim();
+            if (!/^(?:Loca-?LoLa|Localized\s+Languages)\b/i.test(title)) continue;
+            if (DISABLED_TITLE_RX.test(title)) continue;
+            const entry = String(c.entry || "");
+            const m = entry.match(/(?:ISO\s*Code\s*:\s*([a-z0-9-]+)|Active\s+Language\s*:[^\n(]*\(([a-z0-9-]+)\))/i);
+            if (m && (m[1] || m[2])) {
+                return normalizeLang(m[1] || m[2]);
+            }
+        }
+        return null;
+    }
+
+    function setActiveLang(lang) {
+        const rt = getRuntime();
+        rt.activeLang = lang ? normalizeLang(lang) : null;
+        rt.resolved.clear();
+        return rt.activeLang;
+    }
+
+    function getActiveLang(opts = {}) {
+        if (opts && typeof opts.lang === "string" && opts.lang.trim()) {
+            return normalizeLang(opts.lang);
+        }
+        const rt = getRuntime();
+        if (rt.activeLang) return rt.activeLang;
+        const cscpLang = detectCSCPActiveLang(opts);
+        if (cscpLang) return cscpLang;
+        return "en";
+    }
+
+    // ========================================================================
+    // Canonical Tier-0 Shared Baseline (`common.*`)
+    // ========================================================================
+
+    const BUILTIN_COMMON_PACKS = [
+        {
+            id: "common-universal",
+            version: "1.0.0",
+            lang: "*",
+            priority: 0,
+            mode: "merge",
+            dicts: {
+                "common.ooc_markers": ["ooc", "oob"],
+                "common.non_person_types": [
+                    "location", "place", "organization", "faction",
+                    "thing", "item", "object", "event", "lore",
+                    "concept", "race", "species"
+                ],
+                "common.bool_true": ["true", "t", "yes", "y", "on"],
+                "common.bool_false": ["false", "f", "no", "n", "off"],
+                "common.reserved_cards": [
+                    "shared library", "input modifier", "context modifier",
+                    "output modifier", "lsiv2 guide", "state display",
+                    "console log", "debug log", "critical data",
+                    "debug data", "edit to enable auto-cards"
+                ]
+            }
+        },
+        {
+            id: "common-en",
+            version: "1.0.0",
+            lang: "en",
+            priority: 0,
+            mode: "merge",
+            dicts: {
+                "common.venues": [
+                    "tavern", "inn", "shop", "store", "market", "guild",
+                    "clinic", "academy", "school", "castle", "fortress",
+                    "palace", "tower", "temple", "church", "shrine",
+                    "hall", "chamber", "room", "office", "house", "manor",
+                    "estate", "warehouse", "workshop", "forge", "bakery",
+                    "apothecary", "library", "archive", "dock", "pier", "gate"
+                ],
+                "common.honorifics": ["mr.", "ms.", "mrs.", "mx.", "dr."],
+                "common.abbreviations": [
+                    "Dr", "Mrs", "Mr", "Ms", "Mx", "Jr", "Sr", "Prof", "Gen",
+                    "Col", "Capt", "Maj", "Lt", "Cpl", "Sgt", "Pvt",
+                    "e.g", "i.e", "etc", "vs", "cf", "viz", "et al", "ibid", "id",
+                    "in", "ft", "yd", "mi", "km", "cm", "mm", "kg", "g", "mg",
+                    "lb", "oz", "ml", "L", "cc", "sq", "cu", "F", "C",
+                    "St", "Ave", "Blvd", "Rd", "Ct", "Pl", "P.O", "Co", "Corp",
+                    "Inc", "Ltd", "Assn", "Dept", "Univ", "Gov", "Mfg",
+                    "Jan", "Feb", "Mar", "Apr", "Jun", "Jul", "Aug", "Sep",
+                    "Oct", "Nov", "Dec",
+                    "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun",
+                    "A.M", "P.M",
+                    "Ph.D", "M.D", "B.A", "B.S", "M.A", "J.D", "Esq",
+                    "U.S", "U.S.A", "U.K", "E.U", "N.A.S.A", "F.B.I",
+                    "C.I.A", "D.E.A", "I.C.E",
+                    "Vol", "Chap", "Sec", "Para", "App", "Conf", "Min", "Max",
+                    "Avg", "No", "Fig", "ex."
+                ],
+                "common.pe_headings": [
+                    "setting", "style", "writing style", "world", "notes",
+                    "plot", "rules", "instructions", "ai instructions",
+                    "summary", "genre", "tone", "theme", "pov", "perspective",
+                    "author's note", "authors note", "memory", "backstory",
+                    "character", "characters", "protagonist", "you", "player",
+                    "inventory", "stats", "skills", "location", "system",
+                    "format", "constraints", "guidelines", "entity", "card"
+                ]
+            }
+        }
+    ];
+
+    // ========================================================================
+    // Pack Parsing (`SysDict` subset-YAML & JSON)
+    // ========================================================================
+
+    function unquoteValue(raw) {
+        const s = String(raw || "").trim();
+        if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+            return s.slice(1, -1);
+        }
+        return s;
+    }
+
+    function parseMetaLines(text, target) {
+        for (const rawLine of String(text || "").split(/\r?\n/)) {
+            const line = rawLine.trim();
+            if (!line) continue;
+            if (SECTION_HEADER_RX.test(line)) break;
+            const m = line.match(META_LINE_RX);
+            if (!m) continue;
+            const k = m[1].toLowerCase();
+            const v = unquoteValue(m[2]);
+            if (k === "id" && v) target.id = slugifyId(v);
+            else if (k === "version" && v) target.version = v;
+            else if (k === "lang" && v) target.lang = normalizeLang(v);
+            else if (k === "priority") {
+                const n = Number(v);
+                if (Number.isFinite(n)) target.priority = n;
+            } else if (k === "mode" && (v === "merge" || v === "replace")) {
+                target.mode = v;
+            }
+        }
+    }
+
+    function parseSubsetYamlBody(body, packId, defaultMode, warnings) {
+        const dicts = Object.create(null);
+        let curNs = null;
+        const lines = String(body || "").split(/\r?\n/);
+
+        for (let idx = 0; idx < lines.length; idx++) {
+            const rawLine = lines[idx];
+            const trimmed = rawLine.trim();
+            if (!trimmed || trimmed.startsWith("#")) continue;
+
+            // Unindented `<domain>.<key>:` header
+            if (!/^\s/.test(rawLine)) {
+                const secMatch = trimmed.match(SECTION_HEADER_RX);
+                if (secMatch) {
+                    curNs = secMatch[1].toLowerCase();
+                    if (!dicts[curNs]) {
+                        dicts[curNs] = { op: defaultMode, add: [], remove: [], map: null };
+                    }
+                    continue;
+                }
+            }
+
+            if (!curNs) {
+                if (META_LINE_RX.test(trimmed)) continue;
+                warnings.push({ packId, line: idx + 1, text: trimmed.slice(0, 80), reason: "Content outside namespace section" });
+                continue;
+            }
+
+            const sec = dicts[curNs];
+            if (trimmed.startsWith("+ ") || trimmed === "+") {
+                const term = unquoteValue(trimmed.slice(1));
+                if (term) sec.add.push(term);
+                continue;
+            }
+            if (trimmed.startsWith("- ") || trimmed === "-") {
+                const term = unquoteValue(trimmed.slice(1));
+                if (term) sec.remove.push(term);
+                continue;
+            }
+
+            const kvMatch = trimmed.match(/^([^:]+?)\s*:\s*(.*)$/);
+            if (kvMatch) {
+                const k = unquoteValue(kvMatch[1]);
+                const v = unquoteValue(kvMatch[2]);
+                if (k.toLowerCase() === "mode" && (v === "merge" || v === "replace")) {
+                    sec.op = v;
+                } else if (k) {
+                    sec.map ??= Object.create(null);
+                    sec.map[k] = v;
+                }
+                continue;
+            }
+
+            warnings.push({ packId, line: idx + 1, text: trimmed.slice(0, 80), reason: "Unrecognized SysDict line" });
+        }
+
+        return dicts;
+    }
+
+    function normalizePackSpec(raw, defaultPriority = 50, source = "code") {
+        if (!raw || typeof raw !== "object") return null;
+        const id = slugifyId(raw.id || raw.name || "pack");
+        const priority = Number.isFinite(Number(raw.priority)) ? Number(raw.priority) : defaultPriority;
+        const lang = normalizeLang(raw.lang || "*");
+        const mode = raw.mode === "replace" ? "replace" : "merge";
+        const version = String(raw.version || "1.0.0").trim();
+        const dicts = Object.create(null);
+
+        if (raw.dicts && typeof raw.dicts === "object") {
+            for (const [rawNs, val] of Object.entries(raw.dicts)) {
+                const ns = String(rawNs || "").trim().toLowerCase();
+                if (!ns) continue;
+                if (Array.isArray(val)) {
+                    dicts[ns] = { op: mode, add: val.map(String).filter(Boolean), remove: [], map: null };
+                } else if (val && typeof val === "object") {
+                    if (Array.isArray(val.add) || Array.isArray(val.remove) || val.op || val.map) {
+                        dicts[ns] = {
+                            op: val.op === "replace" ? "replace" : (val.op === "remove" ? "remove" : mode),
+                            add: Array.isArray(val.add) ? val.add.map(String).filter(Boolean) : [],
+                            remove: Array.isArray(val.remove) ? val.remove.map(String).filter(Boolean) : [],
+                            map: (val.map && typeof val.map === "object") ? Object.assign(Object.create(null), val.map) : null
+                        };
+                    } else {
+                        dicts[ns] = { op: mode, add: [], remove: [], map: Object.assign(Object.create(null), val) };
+                    }
+                }
+            }
+        }
+
+        return { id, version, lang, priority, mode, source, dicts };
+    }
+
+    function parseSysDictCard(card, warnings) {
+        if (!card || typeof card !== "object") return null;
+        if (String(card.type || "").trim().toLowerCase() !== "sysdict") return null;
+        const title = String(card.title || "").trim();
+        if (DISABLED_TITLE_RX.test(title)) return null;
+
+        const entry = String(card.entry || "");
+        const desc = String(card.description || "");
+        const rt = getRuntime();
+        const cacheKey = `${title}::${fnv1a32(entry + "\n" + desc)}`;
+        if (rt.cardCache.has(cacheKey)) {
+            return rt.cardCache.get(cacheKey);
+        }
+
+        const meta = {
+            id: slugifyId(title),
+            version: "1.0.0",
+            lang: "*",
+            priority: 80,
+            mode: "merge"
+        };
+        parseMetaLines(entry, meta);
+
+        const trimmedDesc = desc.trim();
+        let pack = null;
+        if (trimmedDesc.startsWith("{")) {
+            try {
+                const parsed = JSON.parse(trimmedDesc);
+                pack = normalizePackSpec(Object.assign({}, meta, parsed), meta.priority, "card");
+            } catch (err) {
+                warnings.push({ packId: meta.id, line: 1, text: trimmedDesc.slice(0, 80), reason: `Invalid JSON: ${err.message}` });
+                return null;
+            }
+        } else {
+            parseMetaLines(desc, meta);
+            const dicts = parseSubsetYamlBody(desc, meta.id, meta.mode, warnings);
+            pack = {
+                id: meta.id,
+                version: meta.version,
+                lang: meta.lang,
+                priority: meta.priority,
+                mode: meta.mode,
+                source: "card",
+                dicts
+            };
+        }
+
+        rt.cardCache.set(cacheKey, pack);
+        return pack;
+    }
+
+    // ========================================================================
+    // Pack Discovery & Resolution
+    // ========================================================================
+
+    function registerPack(rawPack) {
+        const norm = normalizePackSpec(rawPack, 50, "code");
+        if (!norm) return null;
+        const rt = getRuntime();
+        rt.codePacks.set(norm.id, norm);
+        rt.resolved.clear();
+        return norm;
+    }
+
+    function collectPacks(opts = {}) {
+        const rt = getRuntime();
+        const activeLang = getActiveLang(opts);
+        const includeEn = Boolean(opts.includeEn);
+        const all = [];
+
+        for (const p of BUILTIN_COMMON_PACKS) {
+            all.push(normalizePackSpec(p, 0, "builtin"));
+        }
+
+        if (typeof globalThis !== "undefined" && globalThis.AID_DICTS && typeof globalThis.AID_DICTS === "object") {
+            const list = Array.isArray(globalThis.AID_DICTS)
+                ? globalThis.AID_DICTS
+                : Object.values(globalThis.AID_DICTS);
+            for (const raw of list) {
+                const p = normalizePackSpec(raw, 25, "global");
+                if (p) all.push(p);
+            }
+        }
+
+        for (const p of rt.codePacks.values()) {
+            all.push(p);
+        }
+
+        const cards = getStoryCards(opts);
+        for (const c of cards) {
+            const p = parseSysDictCard(c, rt.warnings);
+            if (p) all.push(p);
+        }
+
+        return all
+            .filter(p => p && langMatches(p.lang, activeLang, includeEn))
+            .sort((a, b) => (a.priority - b.priority) || (a.id < b.id ? -1 : (a.id > b.id ? 1 : 0)));
+    }
+
+    function resolveNamespace(ns, opts = {}) {
+        const key = String(ns || "").trim().toLowerCase();
+        const activeLang = getActiveLang(opts);
+        const includeEn = Boolean(opts.includeEn);
+        const lowercase = opts.lowercase !== false;
+        const fold = Boolean(opts.foldAccent);
+        const rt = getRuntime();
+
+        const packs = collectPacks(opts);
+        const matching = packs.filter(p => p.dicts && Object.prototype.hasOwnProperty.call(p.dicts, key));
+        const fp = `${key}|${activeLang}|${includeEn ? 1 : 0}|${lowercase ? 1 : 0}|${fold ? 1 : 0}|`
+            + matching.map(p => `${p.id}@${p.version}:${p.priority}`).join(",");
+
+        // Only reuse cache when no custom storyCards array was passed
+        const canCache = !(opts && opts.storyCards);
+        if (canCache && rt.resolved.has(fp)) {
+            return rt.resolved.get(fp);
+        }
+
+        const list = [];
+        const seen = new Map(); // normalized -> index in list (null if removed)
+        const map = Object.create(null);
+        const trace = new Map();
+
+        const normToken = (t) => {
+            let s = String(t || "").trim();
+            if (fold) s = foldAccent(s);
+            return lowercase ? s.toLowerCase() : s;
+        };
+
+        for (const pack of matching) {
+            const sec = pack.dicts[key];
+            if (!sec) continue;
+            if (sec.op === "replace") {
+                list.length = 0;
+                seen.clear();
+                for (const k of Object.keys(map)) delete map[k];
+                trace.clear();
+            }
+            if (sec.op !== "remove" && Array.isArray(sec.add)) {
+                for (const rawTerm of sec.add) {
+                    const tok = normToken(rawTerm);
+                    if (!tok) continue;
+                    const lKey = tok.toLowerCase();
+                    if (!seen.has(lKey)) {
+                        seen.set(lKey, list.length);
+                        list.push(tok);
+                    }
+                    const hist = trace.get(lKey) || [];
+                    hist.push(`+${pack.id}`);
+                    trace.set(lKey, hist);
+                }
+            }
+            const removals = sec.op === "remove"
+                ? [...(sec.add || []), ...(sec.remove || [])]
+                : (sec.remove || []);
+            for (const rawRem of removals) {
+                const tok = normToken(rawRem);
+                if (!tok) continue;
+                const lKey = tok.toLowerCase();
+                if (seen.has(lKey)) {
+                    seen.delete(lKey);
+                }
+                const hist = trace.get(lKey) || [];
+                hist.push(`-${pack.id}`);
+                trace.set(lKey, hist);
+                if (Object.prototype.hasOwnProperty.call(map, lKey)) {
+                    delete map[lKey];
+                }
+            }
+            if (sec.map && typeof sec.map === "object") {
+                for (const [mk, mv] of Object.entries(sec.map)) {
+                    const mKey = lowercase ? String(mk).trim().toLowerCase() : String(mk).trim();
+                    if (mKey) map[mKey] = mv;
+                }
+            }
+        }
+
+        const finalList = Object.freeze(list.filter(item => seen.has(item.toLowerCase())));
+        const set = new Set(finalList.map(item => item.toLowerCase()));
+        const entry = {
+            fingerprint: fp,
+            list: finalList,
+            set,
+            map: Object.freeze(map),
+            trace,
+            regexes: new Map()
+        };
+
+        if (canCache) {
+            rt.resolved.set(fp, entry);
+        }
+        return entry;
+    }
+
+    function getList(ns, opts) {
+        return resolveNamespace(ns, opts).list;
+    }
+
+    function getSet(ns, opts) {
+        return resolveNamespace(ns, opts).set;
+    }
+
+    function getMap(ns, opts) {
+        return resolveNamespace(ns, opts).map;
+    }
+
+    function has(ns, value, opts) {
+        const set = resolveNamespace(ns, opts).set;
+        const needle = opts && opts.foldAccent
+            ? foldAccent(String(value || "").trim()).toLowerCase()
+            : String(value || "").trim().toLowerCase();
+        return set.has(needle);
+    }
+
+    function unicodeWordRx(terms, flags = "iu") {
+        const sorted = [...new Set((Array.isArray(terms) ? terms : []).map(t => String(t || "").trim()).filter(Boolean))]
+            .sort((a, b) => b.length - a.length);
+        if (sorted.length === 0) return /(?!)/;
+        const alt = sorted.map(escapeRegExp).join("|");
+        return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alt})(?![\\p{L}\\p{N}_])`, flags);
+    }
+
+    function getRegex(ns, builderFn, opts = {}) {
+        const res = resolveNamespace(ns, opts);
+        const cacheTag = String(opts.cacheTag || "default");
+        if (res.regexes.has(cacheTag)) {
+            return res.regexes.get(cacheTag);
+        }
+        const rx = typeof builderFn === "function"
+            ? builderFn(res.list, res.map, { escapeRegExp, unicodeWordRx })
+            : unicodeWordRx(res.list, opts.flags || "iu");
+        res.regexes.set(cacheTag, rx);
+        return rx;
+    }
+
+    function listPacks(opts = {}) {
+        return collectPacks(opts).map(p => ({
+            id: p.id,
+            version: p.version,
+            lang: p.lang,
+            priority: p.priority,
+            source: p.source,
+            namespaces: Object.keys(p.dicts || {})
+        }));
+    }
+
+    function explain(ns, opts = {}) {
+        const res = resolveNamespace(ns, opts);
+        const out = [];
+        for (const [term, history] of res.trace.entries()) {
+            out.push({ term, active: res.set.has(term), history: [...history] });
+        }
+        return out;
+    }
+
+    function getWarnings() {
+        return [...getRuntime().warnings];
+    }
+
+    function clearCache() {
+        const rt = getRuntime();
+        rt.resolved.clear();
+        rt.cardCache.clear();
+        rt.warnings.length = 0;
+    }
+
+    return {
+        BUILTIN_COMMON_PACKS,
+        escapeRegExp,
+        foldAccent,
+        unicodeWordRx,
+        registerPack,
+        setActiveLang,
+        getActiveLang,
+        getList,
+        getSet,
+        getMap,
+        has,
+        getRegex,
+        listPacks,
+        explain,
+        getWarnings,
+        clearCache
+    };
+});
+
+/**
  * AID-Stdio — Shared Unix-Style FD 0-4 I/O Redirection, Story Card Routing & Toast Library
  *
  * Centralizes command unwrapping, quote/paren-aware FD 0-4 redirection parsing
@@ -484,7 +1116,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
 
     const DLL_START = "\u200D\uFE00\u200D";
     const STAMP_START = "\u200D\u200C\u200D";
-    const SYSTEM_CARD_TYPES = new Set(["sysconfig", "systask", "sysdata"]);
+    const SYSTEM_CARD_TYPES = new Set(["sysconfig", "systask", "sysdata", "sysdict"]);
     const RESERVED_SYSTEM_TITLES = new Set([
         "shared library",
         "input modifier",
@@ -498,7 +1130,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
         "debug data",
         "edit to enable auto-cards"
     ]);
-    const SYSTEM_TITLE_RX = /^(?:configure\s+.+|system\s+modules.*|auto-?cards.*|entity\s+cards.*|inner\s+entity.*|inner\s+self.*|.+\s+(?:settings|diagnostics|record\s+data)|.+\s+task(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit))$/i;
+    const SYSTEM_TITLE_RX = /^(?:configure\s+.+|system\s+modules.*|auto-?cards.*|entity\s+cards.*|inner\s+entity.*|inner\s+self.*|loca-?lola.*|localized\s+languages.*|.+\s+(?:settings|diagnostics|record\s+data)|.+\s+task(?:\s*[—–-]*\s*\(do not edit\)|\s+—\s+do\s+not\s+edit)|.+\s+directive\s+—\s+do\s+not\s+edit)$/i;
     const SYSTEM_KEYS_RX = /do_not_edit|do not edit|\{[a-z0-9_-]+:task\}/i;
 
     function cleanPlayerName(name) {
@@ -1472,7 +2104,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
         const minLen = Number.isInteger(options.minLen) ? options.minLen : 15;
         const isSystemCard = typeof options.isSystemCard === "function"
             ? options.isSystemCard
-            : (c) => !c || c.type === "SysConfig" || c.type === "SysTask" || c.isPinned === true;
+            : (c) => !c || c.type === "SysConfig" || c.type === "SysTask" || c.type === "SysDict" || c.isPinned === true;
 
         const recentMatch = text.match(/(?:^|\n)[ \t]*Recent\s+Story\s*:/i);
         const loreEnd = recentMatch ? recentMatch.index : text.length;
@@ -1565,8 +2197,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "322bd8e";
-    const BUILD_TIME = "2026-12-27 10:35:16 UTC";
+    const GIT_HASH = "7ede2b8";
+    const BUILD_TIME = "2026-12-29 08:22:13 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -1861,7 +2493,7 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
          */
         buildSelfDLLFrame() {
             if (!this._dllFrame) {
-                const compactClientJs = `globalThis.AID_CSCP=(function(){const V=${CSCP_VERSION},PV=${JSON.stringify(CSCP_PROTOCOL_VERSION)},GH=${JSON.stringify(GIT_HASH)},BT=${JSON.stringify(BUILD_TIME)},S="\\u200D\\u200C\\u200D",E="\\u200D\\u200B\\u200D",DK="github.com/viosca/aid-modules";function sb(t){return String(t||"").replace(/\\s*\\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\\]\\s*$/i,"").replace(/\\s+/g," ").trim();}function ser(o){const j=JSON.stringify(o).replace(/[\\u0080-\\uFFFF]/g,c=>"\\\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));let b="";for(let i=0;i<j.length;i++){const c=j.charCodeAt(i)&255;for(let k=7;k>=0;k--)b+=((c>>k)&1)?"\\u200C":"\\u200B";}return S+b+E;}function des(s){if(typeof s!=="string")return null;const i=s.indexOf(S);if(i===-1)return null;const e=s.indexOf(E,i+3);if(e===-1)return null;const b=s.slice(i+3,e);if(!b.length||b.length%8)return null;let j="";for(let k=0;k<b.length;k+=8){let v=0;for(let m=0;m<8;m++)v=(v<<1)|(b[k+m]==="\\u200C"?1:0);j+=String.fromCharCode(v);}return JSON.parse(j);}function stripStamp(s){if(typeof s!=="string")return"";const i=s.indexOf(S);if(i===-1)return s;const e=s.indexOf(E,i+3);return e===-1?s.slice(0,i):s.slice(0,i)+s.slice(e+3);}function isDed(c){if(!c||typeof c!=="object")return false;const b=sb(c.title);return(c.type==="SysConfig"&&b.toLowerCase()==="system modules")||/^Configure\\s+System\\s+Modules$/i.test(b)||(typeof c.keys==="string"&&stripStamp(c.keys).includes(DK));}function recCfg(p,sc){if(!p||!p.cardRegistry||!Array.isArray(sc))return;for(const[rb,om]of Object.entries(p.cardRegistry)){const b=sb(rb),ol=String(om||"").toLowerCase().trim();if(!b||!ol)continue;const ok=Boolean((p.modules&&p.modules[ol])||(p.slots&&Object.values(p.slots).some(s=>s&&Array.isArray(s.modules)&&s.modules.includes(ol))));if(!ok){const tl=b.toLowerCase();for(const c of sc){if(!c||typeof c.title!=="string"||(c.type!=="SysConfig"&&!/^Configure\\s+/i.test(c.title)))continue;if(sb(c.title).replace(/^Configure\\s+/i,"").trim().toLowerCase()===tl){c.title=b+" [Disabled]";c.type="SysConfig";}}}}}function getSC(){return typeof storyCards!=="undefined"&&Array.isArray(storyCards)?storyCards:(Array.isArray(globalThis.storyCards)?globalThis.storyCards:null);}function getSt(){return typeof state!=="undefined"&&state&&typeof state==="object"?state:(globalThis.state&&typeof globalThis.state==="object"?globalThis.state:null);}function getTP(){const inf=typeof info!=="undefined"&&info?info:globalThis.info;const h=typeof history!=="undefined"&&Array.isArray(history)?history:globalThis.history;return[(inf&&typeof inf.actionCount==="number")?inf.actionCount:0,h?h.length:0];}function getTK(){const p=getTP();return p[0]+":"+p[1];}function isFresh(lk){if(!lk||typeof lk!=="object")return false;const[act,h]=getTP();if(lk.t===act+":"+h)return true;if(typeof lk.act==="number"&&typeof lk.h==="number")return lk.act===act&&(h===lk.h||h===lk.h+1);return false;}function sameOwn(lk,u,m,p){if(!lk||typeof lk!=="object")return false;if(u&&lk.slotUid===u)return true;if(m&&lk.moduleName){const mn=String(m).toLowerCase().trim();if(String(lk.moduleName).toLowerCase().trim()===mn){const cols=p&&Array.isArray(p.collisions)?p.collisions:[];if(!cols.some(c=>c&&(c.primaryModule===mn||c.yieldedModule===mn)))return true;}}return false;}const vmUid="slot-"+Math.random().toString(36).slice(2,8);let actUid=null;return{version:V,protocolVersion:PV,gitHash:GH,buildTime:BT,fromDLL:true,serialize:ser,deserialize:des,stripStamp,getTurnKey:getTK,getSlotUid(m){if(actUid)return actUid;if(typeof globalThis!=="undefined"&&globalThis._aid_vm_slot_uid)return globalThis._aid_vm_slot_uid;if(m){const k=String(m).toLowerCase().trim()+"#0",st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[k]==="string")return st._aid_slot_uids[k];}return vmUid;},read(){const sc=getSC();if(sc){for(const c of sc){if(isDed(c)&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}}return globalThis._AID_CSCP_PACKET||null;},write(p){globalThis._AID_CSCP_PACKET=p;const sc=getSC();if(!sc)return p;const enc=ser(p);let tc=sc.find(c=>isDed(c))||sc.find(c=>c&&typeof c.keys==="string"&&c.keys.includes(S))||sc.find(c=>c&&c.type==="SysConfig")||sc.find(c=>c&&typeof c.title==="string"&&c.title.includes("Configure"));if(tc){tc.keys=stripStamp(tc.keys)+enc;return p;}return p;},claimCommand(cName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.cmd={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,cmd:String(cName||"")};this.write(p);return p.cmd;},getCommand(){const p=this.read();return(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null;},isForeignCommand(u,m){const p=this.read(),c=(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null,me=u||this.getSlotUid();return Boolean(c&&!sameOwn(c,me,m,p));},claimTask(tName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,pr=typeof opts.priority==="number"?opts.priority:10,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}},ex=(p.task&&isFresh(p.task))?p.task:null;if(ex&&!sameOwn(ex,u,opts.moduleName,p)&&(typeof ex.priority==="number"?ex.priority:10)>=pr)return{granted:false,holder:ex};p.task={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,task:String(tName||""),priority:pr};this.write(p);return{granted:true,holder:p.task};},getTask(){const p=this.read();return(p&&p.task&&isFresh(p.task))?p.task:null;},isForeignTask(u,m){const p=this.read(),t=(p&&p.task&&isFresh(p.task))?p.task:null,me=u||this.getSlotUid();return Boolean(t&&!sameOwn(t,me,m,p));},clearTask(u,m){const p=this.read(),me=u||this.getSlotUid();if(p&&p.task&&sameOwn(p.task,me,m,p)){delete p.task;this.write(p);return true;}return false;},setShellTurn(env,o={}){const tk=getTK(),p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.shell={t:tk,a:env&&env.a?String(env.a).slice(0,40):null,r:env&&env.r?env.r:{0:"default",1:"default",2:"default",3:"llm"},m:env&&env.m?env.m:{},...(env&&Array.isArray(env.e)&&env.e.length?{e:env.e.slice(0,6)}:{}),c:env&&env.c?String(env.c):null};this.write(p,{createCard:o.createCard!==undefined?o.createCard:false});return p.shell;},getShellTurn(){const p=this.read(),tk=getTK();return(p&&p.shell&&p.shell.t===tk)?p.shell:null;},announce(spec,opts={}){if(!spec||!spec.name)throw new Error("name required");const[act,hLen]=getTP(),tk=act+":"+hLen,ph=opts.phase||"init",nm=String(spec.name).toLowerCase().trim(),ver=String(spec.version||"1.0.0").trim(),bt=String(spec.buildType||"modular").toLowerCase().trim(),prov=Array.isArray(spec.provides)&&spec.provides.length?spec.provides.map(x=>String(x).toLowerCase().trim()):[nm],cmds=[];if(spec.prefix)cmds.push(spec.prefix);if(Array.isArray(spec.aliases))for(const al of spec.aliases)if(al&&!cmds.includes(al))cmds.push(al);if(Array.isArray(spec.commands))for(const c of spec.commands)if(c&&!cmds.includes(c))cmds.push(c);let p=this.read()||{v:V,t:tk,p:ph,mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.slots??={};p.modules??={};p.order??=[];p.lastOrder??=[];p.owners??={};p.collisions??=[];p.cardRegistry??={};const isRH=(ph==="input"||ph==="context"||ph==="output");if(isRH&&(p.t!==tk||p.p!==ph)){const[pAct,pH]=String(p.t||"0:0").split(":").map(Number);const sameT=pAct===act&&(hLen===pH||hLen===pH+1);const fwd=(p.p==="init")||(p.p==="input"&&(ph==="context"||ph==="output"))||(p.p==="context"&&ph==="output");if(!sameT||!fwd){delete p.cmd;delete p.task;}if(!sameT||!fwd||ph!=="input"){delete p.shell;}if((p.p==="input"||p.p==="context"||p.p==="output")&&p.order.length){p.lastOrder=[...p.order];if(p.t!==tk||(p.p==="context"&&ph==="output")){const surv=new Set(p.lastOrder);for(const ou of Object.keys(p.slots))if(!surv.has(ou)&&(p.slots[ou].lastSeenTurn!==tk||(p.p==="context"&&ph==="output")))delete p.slots[ou];for(const[mk,mv]of Object.entries(p.modules))if(mv&&mv.slotUid&&!p.slots[mv.slotUid])delete p.modules[mk];recCfg(p,getSC());}}p.t=tk;p.p=ph;p.order=[];p.owners={};p.collisions=[];for(const s of Object.values(p.slots)){s.active=[];s.yielded=[];}}let u=opts.slotUid||actUid||(typeof globalThis!=="undefined"?globalThis._aid_vm_slot_uid:null)||null,rKey=null;if(!u){let occ=0;for(const ou of p.order){const os=p.slots[ou];if(os&&os.lastSeenTurn===tk&&(!isRH||os.lastSeenPhase===ph)&&Array.isArray(os.modules)&&os.modules.includes(nm))occ++;}rKey=nm+"#"+occ;const st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[rKey]==="string")u=st._aid_slot_uids[rKey];else{for(const os of Object.values(p.slots)){if(os&&os.slotKey===rKey&&typeof os.uid==="string"){u=os.uid;break;}}}if(!u){let cand=vmUid;if(p.slots[cand]||p.order.includes(cand)){const sl=nm.replace(/[^a-z0-9]/g,"").slice(0,8)||"mod";let sq=occ+1;cand="slot-"+sl+"-"+sq;while(p.slots[cand]||p.order.includes(cand)){sq++;cand="slot-"+sl+"-"+sq;}}u=cand;}if(st){st._aid_slot_uids??={};st._aid_slot_uids[rKey]=u;}}actUid=u;if(typeof globalThis!=="undefined")globalThis._aid_vm_slot_uid=u;const inst=spec.instanceId||u;if(!p.order.includes(u))p.order.push(u);const sr=p.slots[u]??={uid:u,name:nm,buildType:bt,modules:[],provides:[],active:[],yielded:[],cmds:[],lastSeenTurn:tk};sr.lastSeenTurn=tk;sr.lastSeenPhase=ph;if(rKey)sr.slotKey=rKey;if(!sr.modules.includes(nm))sr.modules.push(nm);for(const c of cmds)if(!sr.cmds.includes(c))sr.cmds.push(c);const actCap=[],yld=[];for(const cap of prov){const own=p.owners[cap];if(own&&(own.slotUid!==u||(spec.instanceId&&own.instanceId!==inst))){yld.push(cap);if(!sr.yielded.includes(cap))sr.yielded.push(cap);p.collisions.push({capability:cap,primarySlot:own.slotUid,primaryModule:own.moduleName,yieldedSlot:u,yieldedModule:nm});}else{p.owners[cap]={slotUid:u,moduleName:nm,instanceId:inst};actCap.push(cap);if(!sr.active.includes(cap))sr.active.push(cap);}}p.modules[nm]={name:nm,version:ver,buildType:bt,slotUid:u,prefix:spec.prefix||null,aliases:spec.aliases||[],description:spec.description||null,provides:prov,diagText:spec.diagText||(nm+" v"+ver+" ["+bt+"]")};if(spec.scrubInContext===false)p.modules[nm].scrubInContext=false;if(Array.isArray(spec.scrubPatterns)){const sp=spec.scrubPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,8);if(sp.length)p.modules[nm].scrubPatterns=sp;}if(spec.interop&&typeof spec.interop==="object"){const io={};if(Number.isInteger(spec.interop.turnHold))io.turnHold=spec.interop.turnHold;if(Array.isArray(spec.interop.foreignPatterns)){const fp=spec.interop.foreignPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,16);if(fp.length)io.foreignPatterns=fp;}if(Object.keys(io).length)p.modules[nm].interop=io;}if(Array.isArray(spec.configCards))for(const rb of spec.configCards){const b=sb(rb);if(b)p.cardRegistry[b]=nm;}this.write(p);return{slotUid:u,slotOrder:p.order.indexOf(u)+1,active:actCap,yielded:yld,isColliding:yld.length>0,collisions:p.collisions,packet:p};}};})();`;
+                const compactClientJs = `globalThis.AID_CSCP=(function(){const V=${CSCP_VERSION},PV=${JSON.stringify(CSCP_PROTOCOL_VERSION)},GH=${JSON.stringify(GIT_HASH)},BT=${JSON.stringify(BUILD_TIME)},S="\\u200D\\u200C\\u200D",E="\\u200D\\u200B\\u200D",DK="github.com/viosca/aid-modules";function sb(t){return String(t||"").replace(/\\s*\\[(?:ON|OFF|Disabled|Slot Off|Active|Inactive)\\]\\s*$/i,"").replace(/\\s+/g," ").trim();}function ser(o){const j=JSON.stringify(o).replace(/[\\u0080-\\uFFFF]/g,c=>"\\\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));let b="";for(let i=0;i<j.length;i++){const c=j.charCodeAt(i)&255;for(let k=7;k>=0;k--)b+=((c>>k)&1)?"\\u200C":"\\u200B";}return S+b+E;}function des(s){if(typeof s!=="string")return null;const i=s.indexOf(S);if(i===-1)return null;const e=s.indexOf(E,i+3);if(e===-1)return null;const b=s.slice(i+3,e);if(!b.length||b.length%8)return null;let j="";for(let k=0;k<b.length;k+=8){let v=0;for(let m=0;m<8;m++)v=(v<<1)|(b[k+m]==="\\u200C"?1:0);j+=String.fromCharCode(v);}return JSON.parse(j);}function stripStamp(s){if(typeof s!=="string")return"";const i=s.indexOf(S);if(i===-1)return s;const e=s.indexOf(E,i+3);return e===-1?s.slice(0,i):s.slice(0,i)+s.slice(e+3);}function isDed(c){if(!c||typeof c!=="object")return false;const b=sb(c.title);return(c.type==="SysConfig"&&b.toLowerCase()==="system modules")||/^Configure\\s+System\\s+Modules$/i.test(b)||(typeof c.keys==="string"&&stripStamp(c.keys).includes(DK));}function isDict(c){return Boolean(c&&typeof c.type==="string"&&c.type.trim().toLowerCase()==="sysdict");}function recCfg(p,sc){if(!p||!p.cardRegistry||!Array.isArray(sc))return;for(const[rb,om]of Object.entries(p.cardRegistry)){const b=sb(rb),ol=String(om||"").toLowerCase().trim();if(!b||!ol)continue;const ok=Boolean((p.modules&&p.modules[ol])||(p.slots&&Object.values(p.slots).some(s=>s&&Array.isArray(s.modules)&&s.modules.includes(ol))));if(!ok){const tl=b.toLowerCase();for(const c of sc){if(!c||typeof c.title!=="string"||(c.type!=="SysConfig"&&!/^Configure\\s+/i.test(c.title)))continue;if(sb(c.title).replace(/^Configure\\s+/i,"").trim().toLowerCase()===tl){c.title=b+" [Disabled]";c.type="SysConfig";}}}}}function getSC(){return typeof storyCards!=="undefined"&&Array.isArray(storyCards)?storyCards:(Array.isArray(globalThis.storyCards)?globalThis.storyCards:null);}function getSt(){return typeof state!=="undefined"&&state&&typeof state==="object"?state:(globalThis.state&&typeof globalThis.state==="object"?globalThis.state:null);}function getTP(){const inf=typeof info!=="undefined"&&info?info:globalThis.info;const h=typeof history!=="undefined"&&Array.isArray(history)?history:globalThis.history;return[(inf&&typeof inf.actionCount==="number")?inf.actionCount:0,h?h.length:0];}function getTK(){const p=getTP();return p[0]+":"+p[1];}function isFresh(lk){if(!lk||typeof lk!=="object")return false;const[act,h]=getTP();if(lk.t===act+":"+h)return true;if(typeof lk.act==="number"&&typeof lk.h==="number")return lk.act===act&&(h===lk.h||h===lk.h+1);return false;}function sameOwn(lk,u,m,p){if(!lk||typeof lk!=="object")return false;if(u&&lk.slotUid===u)return true;if(m&&lk.moduleName){const mn=String(m).toLowerCase().trim();if(String(lk.moduleName).toLowerCase().trim()===mn){const cols=p&&Array.isArray(p.collisions)?p.collisions:[];if(!cols.some(c=>c&&(c.primaryModule===mn||c.yieldedModule===mn)))return true;}}return false;}const vmUid="slot-"+Math.random().toString(36).slice(2,8);let actUid=null;return{version:V,protocolVersion:PV,gitHash:GH,buildTime:BT,fromDLL:true,serialize:ser,deserialize:des,stripStamp,getTurnKey:getTK,getSlotUid(m){if(actUid)return actUid;if(typeof globalThis!=="undefined"&&globalThis._aid_vm_slot_uid)return globalThis._aid_vm_slot_uid;if(m){const k=String(m).toLowerCase().trim()+"#0",st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[k]==="string")return st._aid_slot_uids[k];}return vmUid;},read(){const sc=getSC();if(sc){for(const c of sc){if(isDed(c)&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}for(const c of sc){if(c&&typeof c.keys==="string"&&c.keys.includes(S)){const d=des(c.keys);if(d&&d.v===V)return d;}}}return globalThis._AID_CSCP_PACKET||null;},write(p){globalThis._AID_CSCP_PACKET=p;const sc=getSC();if(!sc)return p;const enc=ser(p);let tc=sc.find(c=>isDed(c))||sc.find(c=>c&&!isDict(c)&&typeof c.keys==="string"&&c.keys.includes(S))||sc.find(c=>c&&c.type==="SysConfig")||sc.find(c=>c&&!isDict(c)&&typeof c.title==="string"&&c.title.includes("Configure"));if(tc){tc.keys=stripStamp(tc.keys)+enc;return p;}return p;},claimCommand(cName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.cmd={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,cmd:String(cName||"")};this.write(p);return p.cmd;},getCommand(){const p=this.read();return(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null;},isForeignCommand(u,m){const p=this.read(),c=(p&&p.cmd&&isFresh(p.cmd))?p.cmd:null,me=u||this.getSlotUid();return Boolean(c&&!sameOwn(c,me,m,p));},claimTask(tName,opts={}){const u=opts.slotUid||this.getSlotUid(),[act,h]=getTP(),tk=act+":"+h,pr=typeof opts.priority==="number"?opts.priority:10,p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}},ex=(p.task&&isFresh(p.task))?p.task:null;if(ex&&!sameOwn(ex,u,opts.moduleName,p)&&(typeof ex.priority==="number"?ex.priority:10)>=pr)return{granted:false,holder:ex};p.task={t:tk,act,h,slotUid:u,moduleName:opts.moduleName?String(opts.moduleName):null,task:String(tName||""),priority:pr};this.write(p);return{granted:true,holder:p.task};},getTask(){const p=this.read();return(p&&p.task&&isFresh(p.task))?p.task:null;},isForeignTask(u,m){const p=this.read(),t=(p&&p.task&&isFresh(p.task))?p.task:null,me=u||this.getSlotUid();return Boolean(t&&!sameOwn(t,me,m,p));},clearTask(u,m){const p=this.read(),me=u||this.getSlotUid();if(p&&p.task&&sameOwn(p.task,me,m,p)){delete p.task;this.write(p);return true;}return false;},setShellTurn(env,o={}){const tk=getTK(),p=this.read()||{v:V,t:tk,p:"init",mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.shell={t:tk,a:env&&env.a?String(env.a).slice(0,40):null,r:env&&env.r?env.r:{0:"default",1:"default",2:"default",3:"llm"},m:env&&env.m?env.m:{},...(env&&Array.isArray(env.e)&&env.e.length?{e:env.e.slice(0,6)}:{}),c:env&&env.c?String(env.c):null};this.write(p,{createCard:o.createCard!==undefined?o.createCard:false});return p.shell;},getShellTurn(){const p=this.read(),tk=getTK();return(p&&p.shell&&p.shell.t===tk)?p.shell:null;},announce(spec,opts={}){if(!spec||!spec.name)throw new Error("name required");const[act,hLen]=getTP(),tk=act+":"+hLen,ph=opts.phase||"init",nm=String(spec.name).toLowerCase().trim(),ver=String(spec.version||"1.0.0").trim(),bt=String(spec.buildType||"modular").toLowerCase().trim(),prov=Array.isArray(spec.provides)&&spec.provides.length?spec.provides.map(x=>String(x).toLowerCase().trim()):[nm],cmds=[];if(spec.prefix)cmds.push(spec.prefix);if(Array.isArray(spec.aliases))for(const al of spec.aliases)if(al&&!cmds.includes(al))cmds.push(al);if(Array.isArray(spec.commands))for(const c of spec.commands)if(c&&!cmds.includes(c))cmds.push(c);let p=this.read()||{v:V,t:tk,p:ph,mode:"dedicated",order:[],lastOrder:[],owners:{},collisions:[],slots:{},modules:{},cardRegistry:{}};p.slots??={};p.modules??={};p.order??=[];p.lastOrder??=[];p.owners??={};p.collisions??=[];p.cardRegistry??={};const isRH=(ph==="input"||ph==="context"||ph==="output");if(isRH&&(p.t!==tk||p.p!==ph)){const[pAct,pH]=String(p.t||"0:0").split(":").map(Number);const sameT=pAct===act&&(hLen===pH||hLen===pH+1);const fwd=(p.p==="init")||(p.p==="input"&&(ph==="context"||ph==="output"))||(p.p==="context"&&ph==="output");if(!sameT||!fwd){delete p.cmd;delete p.task;}if(!sameT||!fwd||ph!=="input"){delete p.shell;}if((p.p==="input"||p.p==="context"||p.p==="output")&&p.order.length){p.lastOrder=[...p.order];if(p.t!==tk||(p.p==="context"&&ph==="output")){const surv=new Set(p.lastOrder);for(const ou of Object.keys(p.slots))if(!surv.has(ou)&&(p.slots[ou].lastSeenTurn!==tk||(p.p==="context"&&ph==="output")))delete p.slots[ou];for(const[mk,mv]of Object.entries(p.modules))if(mv&&mv.slotUid&&!p.slots[mv.slotUid])delete p.modules[mk];recCfg(p,getSC());}}p.t=tk;p.p=ph;p.order=[];p.owners={};p.collisions=[];for(const s of Object.values(p.slots)){s.active=[];s.yielded=[];}}let u=opts.slotUid||actUid||(typeof globalThis!=="undefined"?globalThis._aid_vm_slot_uid:null)||null,rKey=null;if(!u){let occ=0;for(const ou of p.order){const os=p.slots[ou];if(os&&os.lastSeenTurn===tk&&(!isRH||os.lastSeenPhase===ph)&&Array.isArray(os.modules)&&os.modules.includes(nm))occ++;}rKey=nm+"#"+occ;const st=getSt();if(st&&st._aid_slot_uids&&typeof st._aid_slot_uids[rKey]==="string")u=st._aid_slot_uids[rKey];else{for(const os of Object.values(p.slots)){if(os&&os.slotKey===rKey&&typeof os.uid==="string"){u=os.uid;break;}}}if(!u){let cand=vmUid;if(p.slots[cand]||p.order.includes(cand)){const sl=nm.replace(/[^a-z0-9]/g,"").slice(0,8)||"mod";let sq=occ+1;cand="slot-"+sl+"-"+sq;while(p.slots[cand]||p.order.includes(cand)){sq++;cand="slot-"+sl+"-"+sq;}}u=cand;}if(st){st._aid_slot_uids??={};st._aid_slot_uids[rKey]=u;}}actUid=u;if(typeof globalThis!=="undefined")globalThis._aid_vm_slot_uid=u;const inst=spec.instanceId||u;if(!p.order.includes(u))p.order.push(u);const sr=p.slots[u]??={uid:u,name:nm,buildType:bt,modules:[],provides:[],active:[],yielded:[],cmds:[],lastSeenTurn:tk};sr.lastSeenTurn=tk;sr.lastSeenPhase=ph;if(rKey)sr.slotKey=rKey;if(!sr.modules.includes(nm))sr.modules.push(nm);for(const c of cmds)if(!sr.cmds.includes(c))sr.cmds.push(c);const actCap=[],yld=[];for(const cap of prov){const own=p.owners[cap];if(own&&(own.slotUid!==u||(spec.instanceId&&own.instanceId!==inst))){yld.push(cap);if(!sr.yielded.includes(cap))sr.yielded.push(cap);p.collisions.push({capability:cap,primarySlot:own.slotUid,primaryModule:own.moduleName,yieldedSlot:u,yieldedModule:nm});}else{p.owners[cap]={slotUid:u,moduleName:nm,instanceId:inst};actCap.push(cap);if(!sr.active.includes(cap))sr.active.push(cap);}}p.modules[nm]={name:nm,version:ver,buildType:bt,slotUid:u,prefix:spec.prefix||null,aliases:spec.aliases||[],description:spec.description||null,provides:prov,diagText:spec.diagText||(nm+" v"+ver+" ["+bt+"]")};if(spec.scrubInContext===false)p.modules[nm].scrubInContext=false;if(typeof spec.lang==="string"&&spec.lang.trim())p.modules[nm].lang=spec.lang.trim().toLowerCase().slice(0,16);if(Array.isArray(spec.scrubPatterns)){const sp=spec.scrubPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,8);if(sp.length)p.modules[nm].scrubPatterns=sp;}if(spec.interop&&typeof spec.interop==="object"){const io={};if(Number.isInteger(spec.interop.turnHold))io.turnHold=spec.interop.turnHold;if(Array.isArray(spec.interop.foreignPatterns)){const fp=spec.interop.foreignPatterns.filter(x=>typeof x==="string"&&x&&x.length<=160).slice(0,16);if(fp.length)io.foreignPatterns=fp;}if(Object.keys(io).length)p.modules[nm].interop=io;}if(Array.isArray(spec.configCards))for(const rb of spec.configCards){const b=sb(rb);if(b)p.cardRegistry[b]=nm;}this.write(p);return{slotUid:u,slotOrder:p.order.indexOf(u)+1,active:actCap,yielded:yld,isColliding:yld.length>0,collisions:p.collisions,packet:p};}};})();`;
                 this._dllFrame = encodeDLL(compactClientJs);
             }
             return this._dllFrame;
@@ -2110,23 +2742,24 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
 
         findSharedCarrier(cards) {
             if (!Array.isArray(cards) || cards.length === 0) return null;
+            const isSysDict = (c) => Boolean(c && typeof c.type === "string" && c.type.trim().toLowerCase() === "sysdict");
             for (const c of cards) {
-                if (c && !isDedicatedSysCard(c) && typeof c.keys === "string" && (c.keys.includes(STAMP_START) || c.keys.includes(DLL_START))) {
+                if (c && !isDedicatedSysCard(c) && !isSysDict(c) && typeof c.keys === "string" && (c.keys.includes(STAMP_START) || c.keys.includes(DLL_START))) {
                     return c;
                 }
             }
             for (const c of cards) {
-                if (c && !isDedicatedSysCard(c) && c.type === SYS_CONFIG_TYPE) {
+                if (c && !isDedicatedSysCard(c) && !isSysDict(c) && c.type === SYS_CONFIG_TYPE) {
                     return c;
                 }
             }
             for (const c of cards) {
-                if (c && !isDedicatedSysCard(c) && typeof c.title === "string" && c.title.includes("Configure")) {
+                if (c && !isDedicatedSysCard(c) && !isSysDict(c) && typeof c.title === "string" && c.title.includes("Configure")) {
                     return c;
                 }
             }
             for (const c of cards) {
-                if (c && !isDedicatedSysCard(c)) {
+                if (c && !isDedicatedSysCard(c) && !isSysDict(c)) {
                     return c;
                 }
             }
@@ -2545,6 +3178,9 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
             if (spec.scrubInContext === false) {
                 packet.modules[name].scrubInContext = false;
             }
+            if (typeof spec.lang === "string" && spec.lang.trim()) {
+                packet.modules[name].lang = spec.lang.trim().toLowerCase().slice(0, 16);
+            }
             if (Array.isArray(spec.scrubPatterns)) {
                 const sp = spec.scrubPatterns.filter(x => typeof x === "string" && x && x.length <= 160).slice(0, 8);
                 if (sp.length > 0) packet.modules[name].scrubPatterns = sp;
@@ -2627,8 +3263,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
         ? globalThis.AIDStdio
         : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
     const VERSION = "1.3.1";
-    const GIT_HASH = "322bd8e";
-    const BUILD_TIME = "2026-12-27 10:35:16 UTC";
+    const GIT_HASH = "7ede2b8";
+    const BUILD_TIME = "2026-12-29 08:22:13 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
@@ -3438,6 +4074,20 @@ var AID_STDIO_TIMESTAMP = "2026-12-27 10:34:59 UTC";
                             : "";
                         lines.push(`     ${idx + 1}. ${uid} [${s.buildType || "modular"}]: ${mods}${yieldNote}`);
                     });
+
+                    const dictApi = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+                    if (dictApi && typeof dictApi.listPacks === "function") {
+                        const packs = dictApi.listPacks();
+                        const customPacks = packs.filter(p => p && p.source !== "builtin");
+                        lines.push(`  📚 Dictionary Packs (${packs.length} active, lang=${dictApi.getActiveLang ? dictApi.getActiveLang() : "en"}):`);
+                        if (customPacks.length > 0) {
+                            for (const pk of customPacks) {
+                                lines.push(`     - ${pk.id} v${pk.version} [${pk.source}, lang=${pk.lang}, prio=${pk.priority}] (${pk.namespaces.join(", ") || "empty"})`);
+                            }
+                        } else {
+                            lines.push("     - (built-in common.* baseline only)");
+                        }
+                    }
                 }
 
                 if (collisions.length > 0) {

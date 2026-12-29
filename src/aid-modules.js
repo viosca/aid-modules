@@ -845,6 +845,20 @@
                             : "";
                         lines.push(`     ${idx + 1}. ${uid} [${s.buildType || "modular"}]: ${mods}${yieldNote}`);
                     });
+
+                    const dictApi = typeof globalThis !== "undefined" ? globalThis.AIDDict : null;
+                    if (dictApi && typeof dictApi.listPacks === "function") {
+                        const packs = dictApi.listPacks();
+                        const customPacks = packs.filter(p => p && p.source !== "builtin");
+                        lines.push(`  📚 Dictionary Packs (${packs.length} active, lang=${dictApi.getActiveLang ? dictApi.getActiveLang() : "en"}):`);
+                        if (customPacks.length > 0) {
+                            for (const pk of customPacks) {
+                                lines.push(`     - ${pk.id} v${pk.version} [${pk.source}, lang=${pk.lang}, prio=${pk.priority}] (${pk.namespaces.join(", ") || "empty"})`);
+                            }
+                        } else {
+                            lines.push("     - (built-in common.* baseline only)");
+                        }
+                    }
                 }
 
                 if (collisions.length > 0) {
