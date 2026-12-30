@@ -26,6 +26,8 @@ AI Dungeon's **Script Management Run Order** allows creators and players to stac
 
 **AID-Modules**, the [**AMS v1.2.0 Specification**](SPECIFICATION.md), and the [**CSCP v1.2.0 Specification**](CSCP_SPECIFICATION.md) provide a complete, zero-dependency, open standard to unite the ecosystem.
 
+> 🧭 **How Everything Plays Together:** See the [**Entity Ecosystem Guide**](docs/ENTITY_ECOSYSTEM_GUIDE.md) for the 4-slot waterfall (`AID-Modules` → `Entity-Cards` / `Inner-Entity` / `BONDS` / `Neme.sys` → `Loca-LoLa` last), Optimized Context coordination, `FD 0–4` redirection, and `AIDDict` / `SysDict` priority tiers. `aid-modules` v1.3.2 also bundles `AIDDict` with `am.ui` / `am.ui.help` English-fallback localization hooks.
+
 ---
 
 ## 🏗️ Architecture

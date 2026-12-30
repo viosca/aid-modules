@@ -33,7 +33,7 @@
     const Stdio = (typeof globalThis !== "undefined" && globalThis.AIDStdio)
         ? globalThis.AIDStdio
         : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
-    const VERSION = "1.3.1";
+    const VERSION = "1.3.2";
     const GIT_HASH = "dev";
     const BUILD_TIME = "dev";
 

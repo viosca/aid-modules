@@ -1,11 +1,11 @@
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.1.0 (561790f)
-// Built: 2026-12-29 22:16:29 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.2.0 (f9dac6c)
+// Built: 2026-12-30 05:09:57 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
-var AID_STDIO_VERSION = "1.1.0";
-var AID_STDIO_GIT_HASH = "561790f";
-var AID_STDIO_TIMESTAMP = "2026-12-29 22:16:29 UTC";
+var AID_STDIO_VERSION = "1.2.0";
+var AID_STDIO_GIT_HASH = "f9dac6c";
+var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
