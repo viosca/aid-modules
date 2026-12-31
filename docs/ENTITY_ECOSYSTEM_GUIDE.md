@@ -23,7 +23,7 @@ flowchart LR
 2. **Middle Slots** *(any order)*:
    - **`Entity-Cards`** — Structured NER Story Cards (`Person`, `Location`, `Organization`, `Thing`, `Event`), YAML generation, and memory compression.
    - **`Inner-Entity`** — Segmented NPC minds (`Brain` cards), brain memory cap, and pluggable cognitive metaphor framing.
-   - **`Entity-Tune`** *(optional companion — works in any slot)* — Mobile-friendly `/entity-tune` (default aliases `/et`, `/etune`) switcher that lazily seeds and toggles the 8 built-in `SysDict` genre & framing overlay packs (`fantasy`, `scifi`, `isekai`, `historical`, `noir`, `modern`, `wasteland`, `medical`).
+   - **`Entity-Tune`** *(optional companion — works in any slot)* — Mobile-friendly `/entity-tune` (default aliases `/et`, `/etune`) switcher that lazily seeds and toggles the 14 built-in `SysDict` packs (7 genres: `fantasy`, `scifi`, `isekai`, `historical`, `noir`, `modern`, `wasteland` + 7 cross-genre overlays: `medical`, `maritime`, `espionage`, `courtroom`, `occult`, `academia`, `culinary`).
    - **Compatible Third-Party Scripts** — e.g., **BONDS**, **Neme.sys** (they see canonical English context headers before localization runs).
 3. **`Loca-LoLa`** *(Last)* — Rewrites Do/Say prefixes, localizes Story headers/directives (or injects the OC Directive card), and broadcasts the active language code back upstream via CSCP + `SysConfig`.
 
@@ -62,7 +62,7 @@ All dictionary packs use `type: "SysDict"` Story Cards with **empty Triggers (`k
 | **`0`** | Built-in `common.*` baseline (`aid-stdio/src/aid-dict.js`) | `common.venues`, `common.abbreviations`, `common.ooc_markers`, `common.pe_headings` |
 | **`15`** | Auto-seeded Tier-1 packs (created Turn 1, zero setup) | `Loca-LoLa`: 5 regional locale groups (`ec.ui`, `ie.ui`, `am.ui`, `ec.minor_words`, `ie.filler_inputs`); `Inner-Entity`: `Dict: IE Cognitive Frames` (8 senses, 23 universal frames) |
 | **`20+`** | User / Scenario custom overrides | Custom `locale-*`, custom conlangs (`lola.language`), `help-pack-*` (`*.ui.help` block scalars) |
-| **`40–50`** | Optional domain & genre packs (lazy-seeded via **`Entity-Tune`**: `/et on <pack...>`) | `frames-medical.md`, `genre-fantasy.md`, `genre-historical.md`, `genre-horror-noir.md`, `genre-isekai-litrpg.md`, `genre-modern.md`, `genre-scifi.md`, `genre-wasteland.md` |
+| **`40–50`** | Optional domain & genre packs (lazy-seeded via **`Entity-Tune`**: `/et on <pack...>`) | `frames-medical.md`, `frames-maritime.md`, `frames-espionage.md`, `frames-courtroom.md`, `frames-occult.md`, `frames-academia.md`, `frames-culinary.md`, `genre-fantasy.md`, `genre-historical.md`, `genre-horror-noir.md`, `genre-isekai-litrpg.md`, `genre-modern.md`, `genre-scifi.md`, `genre-wasteland.md` |
 
 - Rename any `SysDict` card to end with `[OFF]` to disable it; auto-seeders never duplicate or overwrite `[OFF]` cards.
 - **Create your own freestanding pack:** Authors and players can add custom `SysDict` Story Cards (`priority: 60+`, empty `keys`) directly in any adventure or scenario — no script edits required. See the [Freestanding Pack Guide](https://github.com/viosca/aid-stdio/tree/main/examples/dict-packs#create--install-your-own-freestanding-pack).
