@@ -65,6 +65,7 @@ All dictionary packs use `type: "SysDict"` Story Cards with **empty Triggers (`k
 | **`40–50`** | Optional domain & genre packs (lazy-seeded via **`Entity-Tune`**: `/et on <pack...>`) | `frames-medical.md`, `genre-fantasy.md`, `genre-historical.md`, `genre-horror-noir.md`, `genre-isekai-litrpg.md`, `genre-modern.md`, `genre-scifi.md`, `genre-wasteland.md` |
 
 - Rename any `SysDict` card to end with `[OFF]` to disable it; auto-seeders never duplicate or overwrite `[OFF]` cards.
+- **Create your own freestanding pack:** Authors and players can add custom `SysDict` Story Cards (`priority: 60+`, empty `keys`) directly in any adventure or scenario — no script edits required. See the [Freestanding Pack Guide](https://github.com/viosca/aid-stdio/tree/main/examples/dict-packs#create--install-your-own-freestanding-pack).
 - Deleted auto-seeded packs can be restored anytime with **`/lola --packs`** or **`/ie --packs`**.
 - **Per-section `[lang]` filtering:** Grouped `SysDict` cards use headers like `ec.minor_words [es]:` and `ec.ui [fr]:`, so switching languages (`/lola Spanish` → `/lola German` → `/lola French`) dynamically isolates the active language with zero stale cache leaks.
 - **Custom / fictional languages (conlangs):** A `SysDict` card with a `lola.language` section (`name`, `code`, `directives`, `reminder`) registers in `Loca-LoLa` and writes `> Language Code: x-...` on `Loca-LoLa [ON]` so `EC` and `IE` recognize it even without `AID-Modules`.
