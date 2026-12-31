@@ -1,26 +1,29 @@
 # Entity Ecosystem Guide — How the Modules Play Together
 
-A practical guide to how **AID-Modules**, **Entity-Cards**, **Inner-Entity**, **Loca-LoLa**, and compatible third-party scripts (such as `@a_yapper`'s **BONDS** and **Neme.sys**) coordinate in AI Dungeon without colliding.
+![Entity Ecosystem Banner](../assets/entity-ecosystem-banner.jpg)
+
+A practical guide to how **AID-Modules**, **Entity-Cards**, **Inner-Entity**, **Entity-Tune**, **Loca-LoLa**, and compatible third-party scripts (such as `@a_yapper`'s **BONDS** and **Neme.sys**) coordinate in AI Dungeon without colliding.
 
 ---
 
-## 1. The 4-Slot Waterfall Architecture
+## 1. The Modular Waterfall Architecture
 
 AI Dungeon runs each Script Manager slot inside its own **isolated QuickJS VM**, passing `text`, `stop`, `storyCards`, `state`, `info`, and `history` down the stack in order.
 
 ```mermaid
 flowchart LR
     P["Player Input / Context / Output"] --> AM["Slot 1: AID-Modules (CSCP Server + FD 0-4 Shell)"]
-    AM --> MID["Middle Slots (any order): Entity-Cards, Inner-Entity, BONDS, Neme.sys"]
+    AM --> MID["Middle Slots (any order): Entity-Cards, Inner-Entity, Entity-Tune, BONDS, Neme.sys"]
     MID --> LL["Last Slot: Loca-LoLa (Localization + Locale Broadcast)"]
     LL --> LLM["AI Dungeon LLM"]
 ```
 
 ### Recommended Run Order (Top → Bottom)
 1. **`AID-Modules`** *(Slot 1)* — Registry, **CSCP v1.2** server/Variation-Selector DLL exporter, and shared `FD 0–4` shell router.
-2. **Middle Slots** *(either order)*:
+2. **Middle Slots** *(any order)*:
    - **`Entity-Cards`** — Structured NER Story Cards (`Person`, `Location`, `Organization`, `Thing`, `Event`), YAML generation, and memory compression.
    - **`Inner-Entity`** — Segmented NPC minds (`Brain` cards), brain memory cap, and pluggable cognitive metaphor framing.
+   - **`Entity-Tune`** *(optional companion — works in any slot)* — Mobile-friendly `/entity-tune` (default aliases `/et`, `/etune`) switcher that lazily seeds and toggles the 8 built-in `SysDict` genre & framing overlay packs (`fantasy`, `scifi`, `isekai`, `historical`, `noir`, `modern`, `wasteland`, `medical`).
    - **Compatible Third-Party Scripts** — e.g., **BONDS**, **Neme.sys** (they see canonical English context headers before localization runs).
 3. **`Loca-LoLa`** *(Last)* — Rewrites Do/Say prefixes, localizes Story headers/directives (or injects the OC Directive card), and broadcasts the active language code back upstream via CSCP + `SysConfig`.
 
@@ -34,7 +37,7 @@ flowchart LR
 Each slot runs in a separate VM, so globals like `globalThis.AID_MODULES` aren't shared across slots. Instead:
 - **`AID-Modules`** writes a compact, invisible **16-Variation-Selector (`\uFE00..\uFE0F`) CSCP Client DLL** into the carrier card's `keys`.
 - Downstream slots call `loadCSCP()` to hydrate the client and coordinate over invisible metadata:
-  - **Command arbitration:** `/ec`, `/ie`, `/lola`, and `/aid-modules` commands claim a turn lock so peer scripts never corrupt or translate slash commands.
+  - **Command arbitration:** `/ec`, `/ie`, `/et` (`/entity-tune`), `/lola`, and `/aid-modules` commands claim a turn lock so peer scripts never corrupt or translate slash commands.
   - **Task arbitration:** During structured LLM tasks—like **`Entity-Cards` YAML generation** or **`Inner-Entity` `npc-thought` turns**—the owning script claims a CSCP task lock. `Loca-LoLa` detects `cscp.isForeignTask()` and **yields** for that turn so English YAML keys (`entity:`, `type:`, `ENTITY_END`) and `IE`'s leading `(` thought format stay intact.
   - **Capability yielding:** Duplicate slots automatically stand down rather than double-firing.
 
@@ -59,7 +62,7 @@ All dictionary packs use `type: "SysDict"` Story Cards with **empty Triggers (`k
 | **`0`** | Built-in `common.*` baseline (`aid-stdio/src/aid-dict.js`) | `common.venues`, `common.abbreviations`, `common.ooc_markers`, `common.pe_headings` |
 | **`15`** | Auto-seeded Tier-1 packs (created Turn 1, zero setup) | `Loca-LoLa`: 5 regional locale groups (`ec.ui`, `ie.ui`, `am.ui`, `ec.minor_words`, `ie.filler_inputs`); `Inner-Entity`: `Dict: IE Cognitive Frames` (8 senses, 23 universal frames) |
 | **`20+`** | User / Scenario custom overrides | Custom `locale-*`, custom conlangs (`lola.language`), `help-pack-*` (`*.ui.help` block scalars) |
-| **`40–50`** | Optional domain & genre packs | `frames-medical.md`, `genre-fantasy.md`, `genre-historical.md`, `genre-horror-noir.md`, `genre-isekai-litrpg.md`, `genre-modern.md`, `genre-scifi.md`, `genre-wasteland.md` |
+| **`40–50`** | Optional domain & genre packs (lazy-seeded via **`Entity-Tune`**: `/et on <pack...>`) | `frames-medical.md`, `genre-fantasy.md`, `genre-historical.md`, `genre-horror-noir.md`, `genre-isekai-litrpg.md`, `genre-modern.md`, `genre-scifi.md`, `genre-wasteland.md` |
 
 - Rename any `SysDict` card to end with `[OFF]` to disable it; auto-seeders never duplicate or overwrite `[OFF]` cards.
 - Deleted auto-seeded packs can be restored anytime with **`/lola --packs`** or **`/ie --packs`**.
@@ -89,6 +92,7 @@ All dictionary packs use `type: "SysDict"` Story Cards with **empty Triggers (`k
 ---
 
 ## Related Documentation
+- [`Entity-Tune` — Companion Genre & Framing Pack Switcher](https://github.com/viosca/Entity-Tune)
 - [`Inner-Entity` — Cognitive Framing & Brain Memory Management](https://github.com/viosca/Inner-Entity/blob/main/docs/COGNITIVE_FRAMING_AND_BRAIN_MEMORY.md)
 - [`AID-Modules` — CSCP v1.2 Specification](../CSCP_SPECIFICATION.md)
 - [`AID-Stdio` — Starter `SysDict` Templates](https://github.com/viosca/aid-stdio/tree/main/examples/dict-packs)
