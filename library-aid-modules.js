@@ -4,8 +4,8 @@
 //
 //                  AID-Modules & CSCP Server (Ver. 1.3.2)
 //
-//   Build Generation: 2026-12-30 21:00:55 UTC
-//   Git Commit:       2c3fd66
+//   Build Generation: 2027-01-01 11:40:38 UTC
+//   Git Commit:       8b69045
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -18,13 +18,13 @@
 // ============================================================================
 
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.2.0 (800de29)
-// Built: 2026-12-30 21:00:54 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.2.0 (cc17338)
+// Built: 2027-01-01 11:40:35 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
 var AID_STDIO_VERSION = "1.2.0";
-var AID_STDIO_GIT_HASH = "800de29";
-var AID_STDIO_TIMESTAMP = "2026-12-30 21:00:54 UTC";
+var AID_STDIO_GIT_HASH = "cc17338";
+var AID_STDIO_TIMESTAMP = "2027-01-01 11:40:35 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -2160,7 +2160,20 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 21:00:54 UTC";
 
     function beginModuleInput(modId, rawInput, env = {}) {
         const st = env.state || (typeof state === "object" ? state : null);
-        if (st && st._aid_fd) delete st._aid_fd;
+        const turnNum = env.info && Number.isInteger(env.info.actionCount) ? env.info.actionCount : -1;
+        if (st && st._aid_fd) {
+            const sameTurnClaimed = Boolean(
+                st._aid_fd.ownerMod &&
+                st._aid_fd.ownerMod !== modId &&
+                st._aid_fd.flushed &&
+                !st._aid_fd.flushed.context &&
+                !st._aid_fd.flushed.output &&
+                (turnNum < 0 || st._aid_fd.turn === turnNum)
+            );
+            if (!sameTurnClaimed) {
+                delete st._aid_fd;
+            }
+        }
 
         const roster = AIDMp ? AIDMp.discoverRoster({ info: env.info, storyCards: env.storyCards }) : { players: [], aliasToCanon: {}, groups: {}, isMultiplayer: false };
         const cscp = env.cscp || (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null);
@@ -2483,8 +2496,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 21:00:54 UTC";
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "2c3fd66";
-    const BUILD_TIME = "2026-12-30 21:00:55 UTC";
+    const GIT_HASH = "8b69045";
+    const BUILD_TIME = "2027-01-01 11:40:38 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -3549,8 +3562,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 21:00:54 UTC";
         ? globalThis.AIDStdio
         : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
     const VERSION = "1.3.2";
-    const GIT_HASH = "2c3fd66";
-    const BUILD_TIME = "2026-12-30 21:00:55 UTC";
+    const GIT_HASH = "8b69045";
+    const BUILD_TIME = "2027-01-01 11:40:38 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
