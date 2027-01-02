@@ -23,7 +23,7 @@ flowchart LR
 2. **Middle Slots** *(any order)*:
    - **`Entity-Cards`** — Structured NER Story Cards (`Person`, `Location`, `Organization`, `Thing`, `Event`), YAML generation, and memory compression.
    - **`Inner-Entity`** — Segmented NPC minds (`Brain` cards), brain memory cap, and pluggable cognitive metaphor framing.
-   - **`Entity-Tune`** *(optional companion — works in any slot)* — Mobile-friendly `/entity-tune` (default aliases `/et`, `/etune`) switcher that lazily seeds and toggles the 14 built-in `SysDict` packs (7 genres: `fantasy`, `scifi`, `isekai`, `historical`, `noir`, `modern`, `wasteland` + 7 cross-genre overlays: `medical`, `maritime`, `espionage`, `courtroom`, `occult`, `academia`, `culinary`).
+   - **`Entity-Tune`** *(optional companion — works in any slot)* — `/entity-tune` (default aliases `/et`, `/etune`) switcher that lazily seeds and toggles the 17 built-in `SysDict` packs (7 genres: `fantasy`, `scifi`, `isekai`, `historical`, `noir`, `modern`, `wasteland` + 10 cross-genre overlays: `medical`, `maritime`, `espionage`, `courtroom`, `occult`, `academia`, `culinary`, `military`, `romance`, `heist`).
    - **Compatible Third-Party Scripts** — e.g., **BONDS**, **Neme.sys** (they see canonical English context headers before localization runs).
 3. **`Loca-LoLa`** *(Last)* — Rewrites Do/Say prefixes, localizes Story headers/directives (or injects the OC Directive card), and broadcasts the active language code back upstream via CSCP + `SysConfig`.
 
