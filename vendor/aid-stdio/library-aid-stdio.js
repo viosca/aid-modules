@@ -1,11 +1,11 @@
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.2.1 (24b60d8)
-// Built: 2027-01-02 04:27:19 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.3.0 (59a15c3)
+// Built: 2027-01-02 07:07:12 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
-var AID_STDIO_VERSION = "1.2.1";
-var AID_STDIO_GIT_HASH = "24b60d8";
-var AID_STDIO_TIMESTAMP = "2027-01-02 04:27:19 UTC";
+var AID_STDIO_VERSION = "1.3.0";
+var AID_STDIO_GIT_HASH = "59a15c3";
+var AID_STDIO_TIMESTAMP = "2027-01-02 07:07:12 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -2415,6 +2415,138 @@ var AID_STDIO_TIMESTAMP = "2027-01-02 04:27:19 UTC";
         return loreSlice + tailSlice;
     }
 
+    // =========================================================================
+    // Shared Runtime Command Alias Helper (Canonical Commands + --alias)
+    // =========================================================================
+    const ALIAS_NAME_RX = /^[a-z][a-z0-9_-]{0,23}$/i;
+
+    function _escapeAliasRx(s) {
+        return String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function _getAliasStore(env = {}) {
+        const st = env.state || (typeof state === "object" ? state : null);
+        if (!st || typeof st !== "object") return null;
+        if (!st._aid_aliases || typeof st._aid_aliases !== "object") {
+            st._aid_aliases = {};
+        }
+        return st._aid_aliases;
+    }
+
+    function _normalizeAliasList(list, canonicalPrefix) {
+        const canon = String(canonicalPrefix || "").trim().toLowerCase();
+        const out = [];
+        for (const raw of (Array.isArray(list) ? list : [])) {
+            const norm = String(raw || "").trim().toLowerCase();
+            if (!norm) continue;
+            const prefixed = norm.startsWith("/") ? norm : "/" + norm;
+            if (prefixed !== canon && !out.includes(prefixed)) {
+                out.push(prefixed);
+            }
+        }
+        return out;
+    }
+
+    const alias = {
+        ALIAS_NAME_RX,
+        getActiveAliases(modId, canonicalPrefix, defaultAliases = [], env = {}) {
+            const store = _getAliasStore(env);
+            const raw = store && Array.isArray(store[modId]) && store[modId].length > 0
+                ? store[modId]
+                : defaultAliases;
+            const list = _normalizeAliasList(raw, canonicalPrefix);
+            return list.length > 0 ? list : _normalizeAliasList(defaultAliases, canonicalPrefix);
+        },
+        getTriggers(modId, canonicalPrefix, defaultAliases = [], env = {}) {
+            const canon = String(canonicalPrefix || "").trim().toLowerCase();
+            const active = alias.getActiveAliases(modId, canon, defaultAliases, env);
+            return [canon, ...active]
+                .filter(Boolean)
+                .sort((a, b) => b.length - a.length);
+        },
+        buildMatcher(modId, canonicalPrefix, defaultAliases = [], env = {}, opts = {}) {
+            const triggers = alias.getTriggers(modId, canonicalPrefix, defaultAliases, env);
+            const names = triggers.map(t => _escapeAliasRx(t.replace(/^\//, ""))).filter(Boolean);
+            if (Array.isArray(opts.extraPatterns)) {
+                for (const p of opts.extraPatterns) {
+                    if (p) names.push(String(p));
+                }
+            }
+            return new RegExp(`^\\/(?:${names.join("|")})(?=\\s|$)`, "i");
+        },
+        findOwner(modId, aliasPrefixed, env = {}) {
+            const target = String(aliasPrefixed || "").trim().toLowerCase();
+            const st = env.state || (typeof state === "object" ? state : null);
+            const checkRegistry = (reg) => {
+                if (!reg || typeof reg !== "object") return null;
+                for (const [name, entry] of Object.entries(reg)) {
+                    if (!entry || typeof entry !== "object") continue;
+                    if (String(name).toLowerCase() === String(modId).toLowerCase()) continue;
+                    const prefix = entry.prefix ? String(entry.prefix).trim().toLowerCase() : "";
+                    if (prefix && prefix === target) return name;
+                    const list = Array.isArray(entry.aliases) ? entry.aliases : [];
+                    if (list.some(a => String(a || "").trim().toLowerCase() === target)) return name;
+                    const cmds = Array.isArray(entry.commands) ? entry.commands : [];
+                    if (cmds.some(c => String(c || "").trim().toLowerCase() === target)) return name;
+                }
+                return null;
+            };
+            const store = st && st._aid_aliases && typeof st._aid_aliases === "object" ? st._aid_aliases : null;
+            if (store) {
+                for (const [name, list] of Object.entries(store)) {
+                    if (String(name).toLowerCase() === String(modId).toLowerCase()) continue;
+                    if (Array.isArray(list) && list.some(a => String(a || "").trim().toLowerCase() === target)) return name;
+                }
+            }
+            return (st && checkRegistry(st._aid_modules))
+                || (typeof globalThis !== "undefined" && checkRegistry(globalThis.AID_MODULES))
+                || null;
+        },
+        applyAliasCommand(opts = {}) {
+            const {
+                modId,
+                tag = String(modId || "MOD").toUpperCase(),
+                canonicalPrefix,
+                defaultAliases = [],
+                rawAlias,
+                env = {},
+                onSync
+            } = opts;
+            const canon = String(canonicalPrefix || "").trim().toLowerCase();
+            const defaults = _normalizeAliasList(defaultAliases, canon);
+            const cleaned = String(rawAlias || "").trim().replace(/^\//, "").toLowerCase();
+            if (!cleaned) {
+                const active = alias.getActiveAliases(modId, canon, defaults, env);
+                return `/${tag} alias -> Canonical: ${canon} | Active alias(es): ${active.join(", ") || "(none)"}`;
+            }
+            const store = _getAliasStore(env);
+            if (cleaned === "reset" || cleaned === "default") {
+                if (store) store[modId] = defaults.slice();
+                if (typeof onSync === "function") onSync(defaults.slice());
+                return `/${tag} alias -> Reset aliases to default: ${defaults.join(", ")} (canonical: ${canon}).`;
+            }
+            if (!ALIAS_NAME_RX.test(cleaned)) {
+                return `/${tag} error -> Invalid alias "/${cleaned}". Use 1-24 chars: letters, digits, '-' or '_', starting with a letter.`;
+            }
+            const nextPrefixed = "/" + cleaned;
+            if (nextPrefixed === canon) {
+                return `/${tag} alias -> ${canon} is already the canonical command.`;
+            }
+            const owner = alias.findOwner(modId, nextPrefixed, env);
+            if (owner) {
+                return `/${tag} error -> Alias "${nextPrefixed}" is already claimed by "${owner}". Pick another alias.`;
+            }
+            if (store) store[modId] = [nextPrefixed];
+            if (typeof onSync === "function") onSync([nextPrefixed]);
+            const amPresent = Boolean(
+                typeof globalThis !== "undefined" &&
+                globalThis.AID &&
+                typeof globalThis.AID.register === "function"
+            );
+            return `/${tag} alias -> Active alias set to ${nextPrefixed} (canonical: ${canon}; AM synced: ${amPresent ? "Yes" : "No — standalone mode"}).`;
+        }
+    };
+
     return {
         cleanPlayerName,
         unwrapCommandInputWithActor,
@@ -2428,6 +2560,7 @@ var AID_STDIO_TIMESTAMP = "2027-01-02 04:27:19 UTC";
         commitModuleCommand,
         flushModuleContext,
         flushModuleOutput,
-        wrapContextLore
+        wrapContextLore,
+        alias
     };
 });

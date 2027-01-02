@@ -33,7 +33,7 @@
     const Stdio = (typeof globalThis !== "undefined" && globalThis.AIDStdio)
         ? globalThis.AIDStdio
         : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
-    const VERSION = "1.3.3";
+    const VERSION = "1.4.0";
     const GIT_HASH = "dev";
     const BUILD_TIME = "dev";
 
@@ -461,12 +461,18 @@
                 return { output, fd: redir.redirects, trimmed };
             }
 
-            if (!/^\/aid-modules?(?:\s|$)/i.test(trimmed)) return null;
+            const aliasApi = (typeof globalThis !== "undefined" && globalThis.AIDStdio && globalThis.AIDStdio.alias) ? globalThis.AIDStdio.alias : null;
+            const amEnv = { state: getState(), info: (typeof info === "object" ? info : null), storyCards: getStoryCards() };
+            const amMatcher = aliasApi
+                ? aliasApi.buildMatcher("aid-modules", "/aid-modules", ["/am", "/aid-module"], amEnv)
+                : /^\/(?:aid-modules?|am)(?:\s|$)/i;
+            const amMatch = trimmed.match(amMatcher);
+            if (!amMatch) return null;
 
-            const rest = trimmed.replace(/^\/aid-modules?\s*/i, "");
+            const rest = trimmed.slice(amMatch[0].length).trim();
             const redir = this._parseRedirections(rest);
             const tokens = redir.cleanArgs.split(/\s+/).filter(Boolean);
-            const flags = { verbose: false, info: false, cscp: false, version: false, help: false, "card-mode": "" };
+            const flags = { verbose: false, info: false, cscp: false, version: false, help: false, "card-mode": "", alias: undefined };
             const operands = [];
 
             for (let i = 0; i < tokens.length; i++) {
@@ -481,6 +487,10 @@
                     flags["card-mode"] = tokens[++i];
                 } else if (t.startsWith("--card-mode=")) {
                     flags["card-mode"] = t.slice("--card-mode=".length);
+                } else if (t === "--alias") {
+                    flags.alias = (tokens[i + 1] && !tokens[i + 1].startsWith("-")) ? tokens[++i] : "";
+                } else if (t.startsWith("--alias=")) {
+                    flags.alias = t.slice("--alias=".length);
                 } else {
                     operands.push(t);
                 }
@@ -508,20 +518,50 @@
                     "==================================================================",
                     "  📦 AID-Modules & CSCP Command Reference",
                     "==================================================================",
-                    "Usage: /aid-modules [-i, -v, --verbose] [--cscp] [--card-mode <dedicated|shared>] [--version]",
-                    "Aliases: /aid-module",
+                    "Usage: /aid-modules [-i, -v, --verbose] [--cscp] [--card-mode <dedicated|shared>] [--alias <name|reset>] [--version]",
+                    "Aliases: /am, /aid-module",
                     "Options:",
                     "  -i, --info           Alias for --verbose (full module & CSCP waterfall info)",
                     "  -v, --verbose        Display full module metadata and CSCP slot waterfall",
                     "  --cscp               Display CSCP cross-slot bus and carrier status",
                     "  -m, --card-mode <m>  Set CSCP carrier mode: 'dedicated' (aliases: dashboard, visible)",
                     "                       or 'shared' (aliases: piggyback, stealth, headless)",
+                    "  --alias <name|reset> Set runtime short alias (canonical /aid-modules stays active)",
                     "  --version            Display aid-modules registry version and build timestamp",
                     "  -h, --help           Display this manual",
                     "Displays all active AMS & CSCP-compliant modules across all adventure slots.",
                     "=================================================================="
                 ].join("\n");
                 return amUi("help", defaultHelp);
+            }
+            if (flags.alias !== undefined) {
+                const aliasApi = (typeof globalThis !== "undefined" && globalThis.AIDStdio && globalThis.AIDStdio.alias) ? globalThis.AIDStdio.alias : null;
+                const amEnv = { state: getState(), info: (typeof info === "object" ? info : null), storyCards: getStoryCards() };
+                if (aliasApi) {
+                    return aliasApi.applyAliasCommand({
+                        modId: "aid-modules",
+                        tag: "AM",
+                        canonicalPrefix: "/aid-modules",
+                        defaultAliases: ["/am", "/aid-module"],
+                        rawAlias: flags.alias,
+                        env: amEnv,
+                        onSync: (nextAliases) => {
+                            const selfMod = this.modules.get("aid-modules");
+                            if (selfMod) {
+                                selfMod.aliases = nextAliases.slice();
+                                selfMod.commands = ["/aid-modules", ...nextAliases];
+                                const st = getState();
+                                if (st && st._aid_modules && st._aid_modules["aid-modules"]) {
+                                    st._aid_modules["aid-modules"].aliases = nextAliases.slice();
+                                }
+                                if (this.cscp && typeof this.cscp.announce === "function") {
+                                    this.cscp.announce(selfMod, { phase: "input" });
+                                }
+                            }
+                        }
+                    });
+                }
+                return "/AM error -> AIDStdio.alias helper unavailable.";
             }
             if (flags.version || sub === "version") {
                 return `📦 aid-modules v${VERSION}${GIT_HASH !== "dev" ? ` (${GIT_HASH})` : ""} [${BUILD_TIME}] (CSCP v${this.cscp.protocolVersion || "1.2.0"})`;
@@ -548,7 +588,7 @@
                 stashedCmdOutputs.push(m);
                 return key;
             });
-            const cmds = new Set(["/aid-modules", "/aid-module", "/print", "/printf"]);
+            const cmds = new Set(["/aid-modules", "/aid-module", "/am", "/print", "/printf"]);
             const customPatterns = [];
             const collectMod = (mod) => {
                 if (!mod || typeof mod !== "object" || mod.scrubInContext === false) return;
@@ -949,7 +989,7 @@
         description: "Standard module registry and Cross-Slot Coordination Protocol (CSCP) server for AI Dungeon",
         repository: "https://github.com/viosca/aid-modules",
         prefix: "/aid-modules",
-        aliases: ["/aid-module"],
+        aliases: ["/am", "/aid-module"],
         configCards: ["System Modules"],
         helpSummary: "Display registered AI Dungeon modules and CSCP slot waterfall (/aid-modules -v)",
         exports: registry,

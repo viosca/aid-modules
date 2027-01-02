@@ -1,6 +1,6 @@
 {
   "name": "aid-modules",
-  "version": "1.3.3",
+  "version": "1.4.0",
   "description": "Standard module registry, CSCP cross-slot server/client, and discovery contract for AI Dungeon scripts",
   "main": "src/aid-modules.js",
   "scripts": {

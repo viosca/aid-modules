@@ -256,6 +256,20 @@ console.log("=================================================================="
     console.log("   ✔ Option 2 context command scrubbing & >llm preservation verified");
 }
 
+// 11. /am default alias & runtime --alias <name|reset>
+{
+    const reg = globalThis.AID;
+    const amOut = reg.executeCommandString("/am -v");
+    assert(amOut && amOut.includes("aid-modules"), `Expected /am -v output, got: ${amOut}`);
+    const setOut = reg.executeCommandString("/aid-modules --alias mods");
+    assert(setOut && setOut.includes("Active alias set to /mods"), `Expected /mods set confirmation, got: ${setOut}`);
+    const modsOut = reg.executeCommandString("/mods -v");
+    assert(modsOut && modsOut.includes("aid-modules"), `Expected /mods -v output, got: ${modsOut}`);
+    const rstOut = reg.executeCommandString("/aid-modules --alias reset");
+    assert(rstOut && rstOut.includes("Reset aliases to default: /am, /aid-module"), `Expected reset confirmation, got: ${rstOut}`);
+    console.log("   ✔ /am default alias & runtime --alias <name|reset> verified");
+}
+
 console.log("==================================================================");
 console.log("  🎉 ALL AID-Modules TESTS PASSED (100% SUCCESS)");
 console.log("==================================================================");
