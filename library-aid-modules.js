@@ -2,10 +2,10 @@
 //
 //                             USE THIS VERSION
 //
-//                  AID-Modules & CSCP Server (Ver. 1.3.2)
+//                  AID-Modules & CSCP Server (Ver. 1.3.3)
 //
-//   Build Generation: 2026-12-30 05:10:19 UTC
-//   Git Commit:       6a90ee0
+//   Build Generation: 2027-01-02 04:27:57 UTC
+//   Git Commit:       5b52216
 //   Repository:       https://github.com/viosca/aid-modules
 //   License:          MIT (c) Randy Viosca (@Random_Variable)
 //
@@ -18,13 +18,13 @@
 // ============================================================================
 
 // ============================================================================
-// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.2.0 (f9dac6c)
-// Built: 2026-12-30 05:09:57 UTC
+// AID-Stdio Shared I/O & Multiplayer Library — Ver.1.2.1 (24b60d8)
+// Built: 2027-01-02 04:27:19 UTC
 // Author: Randy Viosca (@Random_Variable on AI Dungeon) | License: MIT
 // ============================================================================
-var AID_STDIO_VERSION = "1.2.0";
-var AID_STDIO_GIT_HASH = "f9dac6c";
-var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
+var AID_STDIO_VERSION = "1.2.1";
+var AID_STDIO_GIT_HASH = "24b60d8";
+var AID_STDIO_TIMESTAMP = "2027-01-02 04:27:19 UTC";
 
 /**
  * AID-MP — Multiplayer Roster Discovery & Target Resolution for AI Dungeon
@@ -1172,6 +1172,189 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
         rt.warnings.length = 0;
     }
 
+    // ========================================================================
+    // SysDict Story Card Lifecycle Helpers (Shared by IE, Loca-LoLa, Tuners)
+    // ========================================================================
+
+    function normalizeCardMatchSlug(raw) {
+        return String(raw || "")
+            .replace(/^Dict(?:\s*Pack)?\s*:\s*/i, "")
+            .replace(/\s*\[(?:ON|OFF|Disabled|Active|Inactive)\]\s*$/i, "")
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9._-]+/g, "-")
+            .replace(/^-+|-+$/g, "");
+    }
+
+    function toIdSlugSet(idOrAliases) {
+        const set = new Set();
+        const items = Array.isArray(idOrAliases) ? idOrAliases : [idOrAliases];
+        for (const item of items) {
+            const s = normalizeCardMatchSlug(item);
+            if (s) set.add(s);
+        }
+        return set;
+    }
+
+    function findPackCard(storyCards, idOrAliases) {
+        const cards = Array.isArray(storyCards) ? storyCards : getStoryCards({});
+        if (!Array.isArray(cards) || cards.length === 0) return null;
+        const targets = toIdSlugSet(idOrAliases);
+        if (targets.size === 0) return null;
+
+        for (const card of cards) {
+            if (!card || typeof card !== "object") continue;
+            if (String(card.type || "").trim().toLowerCase() !== "sysdict") continue;
+            const entryStr = String(card.entry || "");
+            const idMatch = entryStr.match(/^#?\s*id\s*:\s*(.+)$/im);
+            if (idMatch && idMatch[1] && targets.has(normalizeCardMatchSlug(idMatch[1]))) {
+                return card;
+            }
+            const titleSlug = normalizeCardMatchSlug(card.title || "");
+            if (titleSlug && targets.has(titleSlug)) {
+                return card;
+            }
+        }
+        return null;
+    }
+
+    function upsertNewPackCard(cards, pack, addFn) {
+        const title = String(pack.title || `Dict Pack: ${pack.id} [ON]`).trim();
+        const entry = String(pack.entry || "");
+        const description = String(pack.description || "");
+        const beforeLen = cards.length;
+        if (typeof addFn === "function") {
+            addFn("", entry, "SysDict", title, description);
+        }
+        if (cards.length === beforeLen) {
+            const created = { title, keys: "", entry, type: "SysDict", description };
+            cards.push(created);
+            return created;
+        }
+        return cards[cards.length - 1];
+    }
+
+    function seedPacks(packs, opts = {}) {
+        const cards = Array.isArray(opts.storyCards) ? opts.storyCards : getStoryCards(opts);
+        const list = Array.isArray(packs) ? packs : (packs ? [packs] : []);
+        const skipExisting = opts.skipExisting !== false;
+        const addFn = typeof opts.addStoryCard === "function"
+            ? opts.addStoryCard
+            : (typeof addStoryCard === "function"
+                ? addStoryCard
+                : (typeof globalThis !== "undefined" && typeof globalThis.addStoryCard === "function" ? globalThis.addStoryCard : null));
+
+        const ids = [];
+        let added = 0;
+        let skipped = 0;
+
+        if (!Array.isArray(cards)) {
+            return { added: 0, skipped: list.length, ids: [] };
+        }
+
+        for (const pack of list) {
+            if (!pack || typeof pack !== "object") continue;
+            const packId = normalizeCardMatchSlug(pack.id || pack.title || "");
+            const aliases = [packId, pack.title || ""];
+            if (Array.isArray(pack.aliases)) aliases.push(...pack.aliases);
+
+            if (skipExisting && findPackCard(cards, aliases)) {
+                skipped++;
+                continue;
+            }
+
+            upsertNewPackCard(cards, pack, addFn);
+            if (packId) ids.push(packId);
+            added++;
+        }
+
+        if (added > 0) {
+            clearCache();
+        }
+        return { added, skipped, ids };
+    }
+
+    function formatToggleTitle(title, enabled) {
+        const base = String(title || "Dict Pack")
+            .replace(/\s*\[(?:ON|OFF|Disabled|Active|Inactive)\]\s*$/i, "")
+            .trim();
+        return `${base} [${enabled ? "ON" : "OFF"}]`;
+    }
+
+    function setPackEnabled(storyCards, idOrAliases, enabled) {
+        const want = Boolean(enabled);
+        const card = findPackCard(storyCards, idOrAliases);
+        if (!card) {
+            return { found: false, changed: false, enabled: want, card: null };
+        }
+        const curTitle = String(card.title || "").trim();
+        const curEnabled = !DISABLED_TITLE_RX.test(curTitle);
+        const nextTitle = formatToggleTitle(curTitle, want);
+        const changed = curTitle !== nextTitle || curEnabled !== want;
+        if (changed) {
+            card.title = nextTitle;
+            clearCache();
+        }
+        return { found: true, changed, enabled: want, card };
+    }
+
+    function resetPack(storyCards, pack, opts = {}) {
+        const cards = Array.isArray(storyCards) ? storyCards : getStoryCards(opts);
+        if (!Array.isArray(cards) || !pack || typeof pack !== "object") {
+            return { action: "noop", card: null };
+        }
+        const aliases = [pack.id || "", pack.title || ""];
+        if (Array.isArray(pack.aliases)) aliases.push(...pack.aliases);
+        const existing = findPackCard(cards, aliases);
+        if (existing) {
+            existing.title = String(pack.title || formatToggleTitle(existing.title, true)).trim();
+            existing.keys = "";
+            existing.type = "SysDict";
+            existing.entry = String(pack.entry || "");
+            existing.description = String(pack.description || "");
+            clearCache();
+            return { action: "reset", card: existing };
+        }
+        const addFn = typeof opts.addStoryCard === "function"
+            ? opts.addStoryCard
+            : (typeof addStoryCard === "function"
+                ? addStoryCard
+                : (typeof globalThis !== "undefined" && typeof globalThis.addStoryCard === "function" ? globalThis.addStoryCard : null));
+        const created = upsertNewPackCard(cards, pack, addFn);
+        clearCache();
+        return { action: "seeded", card: created };
+    }
+
+    function getCatalogStatus(storyCards, catalog) {
+        const cards = Array.isArray(storyCards) ? storyCards : getStoryCards({});
+        const list = Array.isArray(catalog) ? catalog : [];
+        return list.map(pack => {
+            const aliases = [pack.id || "", pack.title || ""];
+            if (Array.isArray(pack.aliases)) aliases.push(...pack.aliases);
+            const card = findPackCard(cards, aliases);
+            const meta = {
+                id: normalizeCardMatchSlug(pack.id || pack.title || ""),
+                version: "1.0.0",
+                lang: pack.lang || "*",
+                priority: Number.isFinite(Number(pack.priority)) ? Number(pack.priority) : 50,
+                mode: "merge"
+            };
+            parseMetaLines(String(card ? card.entry : pack.entry || ""), meta);
+            let status = "unseeded";
+            if (card) {
+                status = DISABLED_TITLE_RX.test(String(card.title || "").trim()) ? "off" : "on";
+            }
+            return {
+                id: meta.id,
+                title: String(pack.title || (card ? card.title : meta.id)),
+                status,
+                priority: meta.priority,
+                lang: meta.lang,
+                card
+            };
+        });
+    }
+
     return {
         BUILTIN_COMMON_PACKS,
         escapeRegExp,
@@ -1188,7 +1371,12 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
         listPacks,
         explain,
         getWarnings,
-        clearCache
+        clearCache,
+        findPackCard,
+        seedPacks,
+        setPackEnabled,
+        resetPack,
+        getCatalogStatus
     };
 });
 
@@ -1972,7 +2160,20 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
 
     function beginModuleInput(modId, rawInput, env = {}) {
         const st = env.state || (typeof state === "object" ? state : null);
-        if (st && st._aid_fd) delete st._aid_fd;
+        const turnNum = env.info && Number.isInteger(env.info.actionCount) ? env.info.actionCount : -1;
+        if (st && st._aid_fd) {
+            const sameTurnClaimed = Boolean(
+                st._aid_fd.ownerMod &&
+                st._aid_fd.ownerMod !== modId &&
+                st._aid_fd.flushed &&
+                !st._aid_fd.flushed.context &&
+                !st._aid_fd.flushed.output &&
+                (turnNum < 0 || st._aid_fd.turn === turnNum)
+            );
+            if (!sameTurnClaimed) {
+                delete st._aid_fd;
+            }
+        }
 
         const roster = AIDMp ? AIDMp.discoverRoster({ info: env.info, storyCards: env.storyCards }) : { players: [], aliasToCanon: {}, groups: {}, isMultiplayer: false };
         const cscp = env.cscp || (typeof globalThis !== "undefined" ? globalThis.AID_CSCP : null);
@@ -2295,8 +2496,8 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
 
     const CSCP_VERSION = 1;
     const CSCP_PROTOCOL_VERSION = "1.2.0";
-    const GIT_HASH = "6a90ee0";
-    const BUILD_TIME = "2026-12-30 05:10:19 UTC";
+    const GIT_HASH = "5b52216";
+    const BUILD_TIME = "2027-01-02 04:27:57 UTC";
 
     const STAMP_START = "\u200D\u200C\u200D";
     const STAMP_END = "\u200D\u200B\u200D";
@@ -3360,9 +3561,9 @@ var AID_STDIO_TIMESTAMP = "2026-12-30 05:09:57 UTC";
     const Stdio = (typeof globalThis !== "undefined" && globalThis.AIDStdio)
         ? globalThis.AIDStdio
         : (typeof require === "function" ? require("../vendor/aid-stdio/library-aid-stdio.js") : null);
-    const VERSION = "1.3.2";
-    const GIT_HASH = "6a90ee0";
-    const BUILD_TIME = "2026-12-30 05:10:19 UTC";
+    const VERSION = "1.3.3";
+    const GIT_HASH = "5b52216";
+    const BUILD_TIME = "2027-01-02 04:27:57 UTC";
 
     if (!cscpInstance) {
         throw new Error("[AID-Modules] CSCP engine not initialized.");
